@@ -3,6 +3,16 @@
 // ?! - negative lookahead - matches if not followed by
 // ?: non-capturing group - match all instances
 
+// validTokensOnlyRegex  - match only valid tokens - exclude keywords and symbols
+// match if prev is not boundary KEYWORD boundary
+// /(\b(?!(?:AND|OR|NOT|BETWEEN|IS NOT NULL|NULL|LIKE|NOT LIKE|POWER|ON))\b)\w+(?:\.\w+)*/gi
+
+// nonTokenOrSpace - match any non-word spaces excluded
+// (?!\s)\W
+
+// wordAndParts word w dot operator
+// /\w+(?:\.\w+)*/
+
  // - any word if preceded by 'select' them 0+space word 0+space comma 0+space
   // any 0+space if followed by comma or 1+space 'from' no match after
 // SELECT -> FROM /(?<=\bselect\s+(?:\w+(?:\.\w+)*\s*,\s*)*)\w+(?:\.\w+)*(?=\s*,|\s+from\b)/gi
@@ -13,58 +23,79 @@
 
 // JOIN -> ON
 // (?<=\join\s+(?:\w+(?:\.\w+)*\s*)*)\w+(?:\.\w+)*(?=\s*,|\s+on\b)
+//
 // ON -> as full string JOIN|WHERE
 // (?<=\bon\s+((?!join\b)\S+\s+))((?!join\b)\S+|\s+)*
-// ON -> JOIN|WHERE  
+//
+// ON -> JOIN|WHERE
 // match - not join word+1
 // lookbehind - ON 0+space not join word+1 space+1
 // - (?<=\bon\s+(?:(?!join\b)\S+\s+)*)(?!join\b)\S+
+
 // ON full str  - (?<=\bon\s+(?:(?!(?:join|where)\b)\S+\s+)*)(?:(?!(?:join|where)\b)\S+|\s+)+
 // ON split all chars \w+(?:\.\w+)*|(=|>=|<=|<>|>|<|!=|\)|\(|\*|\\|\+|\-|\'.*?\'|\,)
-// const {parser} = require('./sqlEngine.utils.js')
+
+const OPERATORS = {
+  PAREN_OPEN: "(",
+  PAREN_CLOSE: ")",
+  MODULO: "%",
+  MUTLI: "*",
+  DIVIDE: "/",
+  ADD: "+",
+  SUBRACT: "-",
+  EQUAL: "=",
+  BANG_INEQUAL: "!=",
+  INEQUAL: "<>",
+  GREATER: ">",
+  LESS: "<",
+  GREATER_EQUAL: ">=",
+  LESS_EQUAL: "<=",
+  COMMA: ",",
+};
+const COMMANDS = ["SELECT", "FROM", "JOIN", "WHERE"]
+var commandsMap = Object.fromEntries(COMMANDS.map(v => [v, v]));
+const KEYWORDS = ["AND", "OR", "NOT", "BETWEEN", "IS NOT NULL", "NULL", "LIKE", "NOT LIKE", "POWER", "ON"]
+var keywordsMap = Object.fromEntries(KEYWORDS.map(v => [v, v]));
+const keywordBoundaries = [
+  commandsMap.JOIN, commandsMap.WHERE
+]
+// word 0+ word parts like
+const wordAndParts = /\w+(?:\.\w+)*/.source
+// all non-words, non-spaces
+const nonTokenOrSpace = /(?!\s)\W/.source
+// get all word tokens except excluded
+const validTokensOnlyRegex = new RegExp(String.raw`(\b(?!(?:${KEYWORDS.join('|')}))\b)\w+(?:\.\w+)*`, 'gi')
+// SElECT -> FROM args -  comma sep wordAndParts list, if preceded by 'select'
+const selectFromRegex = new RegExp(String.raw`(?<=\b${commandsMap.SELECT}\s+(?:${wordAndParts}\s*,\s*)*)${wordAndParts}(?=\s*,|\s+${commandsMap.SELECT}\b)`, 'gi')
+// FROM -> JOIN args - comma sep wordAndParts list, if preceded by 'from'
+const fromJoinRegex = new RegExp(
+  String.raw`(?<=\b${commandsMap.FROM}\s+(?:${wordAndParts}\s*,\s*)*)${wordAndParts}(?=\s*,|\s+${commandsMap.JOIN}\b|\s*$)`,
+  'gi',
+)
+// JOIN -> ON
+const joinOnRegex = new RegExp(
+  String.raw`(?<=\b${commandsMap.JOIN}\s+(?:${wordAndParts}\s*)*)${wordAndParts}(?=\s*,|\s+${keywordsMap.ON}\b)`,
+  'gi',
+)
+const onAsStrArgsRegex = new RegExp(
+  String.raw`(?<=\b${keywordsMap.ON}\s+(?:(?!(?:${keywordBoundaries.join('|')})\b)\S+\s+)*)(?:(?!(?:${keywordBoundaries.join('|')})\b)\S+|\s+)+`, 'gi'
+)
+
+// // ON -> to next JOIN as sep chars
+// // follwing ON word != join
+// const onSepArgsRegex = new RegExp(
+//   String.raw`(?<=\b\s+(?:(?!join\b)\S+\s+)*)(?!join\b)\S+`, 'gi'
+// )
+// takes the args for a single ON and splits it
+const OnSplitRegex = new RegExp(String.raw`${wordAndParts}|(=|>=|<=|<>|>|<|!=|\)|\(|\*|\\|\+|\-|\'.*?\'|\,)`, 'gi')
+
 function SQLEngine(database) {
-  const keyWords = {
-    SELECT: 'SELECT', 
-    FROM: 'FROM',
-    JOIN: 'JOIN',
-    ON: 'ON',
-    WHERE: 'WHERE'
-  }
-  const keywordBndries = [
-    keyWords.JOIN, keyWords.WHERE
-  ]
-
-  // word 0+ word parts like
-  // SElECT -> FROM args -  comma sep wordAndParts list, if preceded by 'select'
-  const wordAndParts = /\w+(?:\.\w+)*/.source
-  const selectFromRegex = new RegExp(String.raw`(?<=\b${keyWords.SELECT}\s+(?:${wordAndParts}\s*,\s*)*)${wordAndParts}(?=\s*,|\s+${keyWords.SELECT}\b)`, 'gi')
-  // FROM -> JOIN args - comma sep wordAndParts list, if preceded by 'from'
-  const fromJoinRegex = new RegExp(
-    String.raw`(?<=\b${keyWords.FROM}\s+(?:${wordAndParts}\s*,\s*)*)${wordAndParts}(?=\s*,|\s+${keyWords.JOIN}\b|\s*$)`,
-    'gi',
-  )
-  // JOIN -> ON
-  const joinOnRegex = new RegExp(
-    String.raw`(?<=\b${keyWords.JOIN}\s+(?:${wordAndParts}\s*)*)${wordAndParts}(?=\s*,|\s+${keyWords.ON}\b)`,
-    'gi',
-  )
-  const onAsStrArgsRegex = new RegExp(
-    String.raw`(?<=\b${keyWords.ON}\s+(?:(?!(?:${keywordBndries.join('|')})\b)\S+\s+)*)(?:(?!(?:${keywordBndries.join('|')})\b)\S+|\s+)+`, 'gi'
-  )
-  // // ON -> to next JOIN as sep chars
-  // // follwing ON word != join
-  // const onSepArgsRegex = new RegExp(
-  //   String.raw`(?<=\b\s+(?:(?!join\b)\S+\s+)*)(?!join\b)\S+`, 'gi'
-  // )          
-  // takes the args for a single ON and splits it
-  const OnSplitRegex = new RegExp(String.raw`${wordAndParts}|(=|>=|<=|<>|>|<|!=|\)|\(|\*|\\|\+|\-|\'.*?\'|\,)`, 'gi')
-
   this.execute = function (query) {
-    const selectArgs = query.match(selectFromRegex)
+    const selectArgs = query?.match(selectFromRegex)
     console.log('select', selectArgs)
-    const fronArgs = query.match(fromJoinRegex)
+    const fronArgs = query?.match(fromJoinRegex)
     console.log('fronArgs', fronArgs)
-    const joinArgs = query.match(joinOnRegex)
+    const joinArgs = query?.match(joinOnRegex)
     console.log('joinArgs', joinArgs)
     // const onSepArgs = query.match(onSepArgsRegex)
     // console.log('onSepArgs', onSepArgs)
@@ -77,7 +108,7 @@ function SQLEngine(database) {
     parser(onSplitStrs[0])
     // console.log(onSplitStrs)
   }
-} 
+}
 const movieDatabase = {
   movie: [
     { id: 1, name: 'Avatar', directorID: 1 },
@@ -112,6 +143,21 @@ const engine = new SQLEngine(movieDatabase)
 //   'SELECT Orders.OrderID, people, Customers.CustomerName, Orders.OrderDate FROM Orders, People.id JOIN Customers ON Orders.CustomerID=Customers.CustomerID JOIN Customers ON Orders.CustomerID=Customers.CustomerID',
 // )
 const test3 = engine.execute(
-)
+"SELECT Orders.OrderID, people, Customers.CustomerName, Orders.OrderDate FROM Orders, People.id JOIN Customers ON (a.id = b.id OR (a.x<>b.x))AND c.y!=3 AND(c.a<1 OR c.b>2) AND c.c<=4 AND c.d>=5 AND NOT c.e BETWEEN 1 AND 10 AND c.f NOT IN(1,2, 3) AND c.g IS NOT NULL AND c.h IS NULL AND LOWER(c.i) NOT LIKE 'a b%' AND c.j LIKE'x' AND POWER(2,2) == -4 JOIN people ON people.stars WHERE 1=1")
 
-"SELECT Orders.OrderID, people, Customers.CustomerName, Orders.OrderDate FROM Orders, People.id JOIN Customers ON (a.id = b.id OR (a.x<>b.x))AND c.y!=3 AND(c.a<1 OR c.b>2) AND c.c<=4 AND c.d>=5 AND NOT c.e BETWEEN 1 AND 10 AND c.f NOT IN(1,2, 3) AND c.g IS NOT NULL AND c.h IS NULL AND LOWER(c.i) NOT LIKE 'a b%' AND c.j LIKE'x' AND POWER(2,2) == -4 JOIN people ON people.stars WHERE 1=1"
+module.exports = {
+  nonTokenOrSpace,
+  OPERATORS,
+  COMMANDS,
+  commandsMap,
+  KEYWORDS,
+  keywordsMap,
+  keywordBoundaries,
+  wordAndParts,
+  validTokensOnlyRegex,
+  selectFromRegex,
+  fromJoinRegex,
+  joinOnRegex,
+  onAsStrArgsRegex,
+  OnSplitRegex
+}
