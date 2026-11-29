@@ -34,8 +34,7 @@
 
 // ON full str  - (?<=\bon\s+(?:(?!(?:join|where)\b)\S+\s+)*)(?:(?!(?:join|where)\b)\S+|\s+)+
 // ON split all chars \w+(?:\.\w+)*|(=|>=|<=|<>|>|<|!=|\)|\(|\*|\\|\+|\-|\'.*?\'|\,)
-
-const OPERATORS = {
+const ARITHMETIC_OPERATORS = {
   PAREN_OPEN: "(",
   PAREN_CLOSE: ")",
   MODULO: "%",
@@ -43,6 +42,8 @@ const OPERATORS = {
   DIVIDE: "/",
   ADD: "+",
   SUBRACT: "-",
+};
+const COMPARISON_OPERATORS = {
   EQUAL: "=",
   BANG_INEQUAL: "!=",
   INEQUAL: "<>",
@@ -51,7 +52,12 @@ const OPERATORS = {
   GREATER_EQUAL: ">=",
   LESS_EQUAL: "<=",
   COMMA: ",",
-};
+}
+const LOGICAL_OPERATORS = {
+  NOT: 'NOT',
+  AND: 'AND',
+  OR: 'OR'
+}
 const COMMANDS = ["SELECT", "FROM", "JOIN", "WHERE"]
 var commandsMap = Object.fromEntries(COMMANDS.map(v => [v, v]));
 const KEYWORDS = ["AND", "OR", "NOT", "BETWEEN", "IS NOT NULL", "NULL", "LIKE", "NOT LIKE", "POWER", "ON"]
@@ -87,7 +93,7 @@ const onAsStrArgsRegex = new RegExp(
 //   String.raw`(?<=\b\s+(?:(?!join\b)\S+\s+)*)(?!join\b)\S+`, 'gi'
 // )
 // takes the args for a single ON and splits it
-const OnSplitRegex = new RegExp(String.raw`${wordAndParts}|(=|>=|<=|<>|>|<|!=|\)|\(|\*|\\|\+|\-|\'.*?\'|\,)`, 'gi')
+const OnSplitRegex = new RegExp(String.raw`${wordAndParts}|(=|>=|<=|<>|>|<|!=|\)|\(|\*|\/|\+|\-|\'.*?\'|\,)`, 'gi')
 
 function SQLEngine(database) {
   this.execute = function (query) {
@@ -142,12 +148,14 @@ const engine = new SQLEngine(movieDatabase)
 // const test2 = engine.execute(
 //   'SELECT Orders.OrderID, people, Customers.CustomerName, Orders.OrderDate FROM Orders, People.id JOIN Customers ON Orders.CustomerID=Customers.CustomerID JOIN Customers ON Orders.CustomerID=Customers.CustomerID',
 // )
-const test3 = engine.execute(
-"SELECT Orders.OrderID, people, Customers.CustomerName, Orders.OrderDate FROM Orders, People.id JOIN Customers ON (a.id = b.id OR (a.x<>b.x))AND c.y!=3 AND(c.a<1 OR c.b>2) AND c.c<=4 AND c.d>=5 AND NOT c.e BETWEEN 1 AND 10 AND c.f NOT IN(1,2, 3) AND c.g IS NOT NULL AND c.h IS NULL AND LOWER(c.i) NOT LIKE 'a b%' AND c.j LIKE'x' AND POWER(2,2) == -4 JOIN people ON people.stars WHERE 1=1")
+// const test3 = engine.execute(
+// "SELECT Orders.OrderID, people, Customers.CustomerName, Orders.OrderDate FROM Orders, People.id JOIN Customers ON (a.id = b.id OR (a.x<>b.x))AND c.y!=3 AND(c.a<1 OR c.b>2) AND c.c<=4 AND c.d>=5 AND NOT c.e BETWEEN 1 AND 10 AND c.f NOT IN(1,2, 3) AND c.g IS NOT NULL AND c.h IS NULL AND LOWER(c.i) NOT LIKE 'a b%' AND c.j LIKE'x' AND POWER(2,2) == -4 JOIN people ON people.stars WHERE 1=1")
 
 module.exports = {
   nonTokenOrSpace,
-  OPERATORS,
+  ARITHMETIC_OPERATORS,
+  COMPARISON_OPERATORS,
+  LOGICAL_OPERATORS,
   COMMANDS,
   commandsMap,
   KEYWORDS,
@@ -159,5 +167,6 @@ module.exports = {
   fromJoinRegex,
   joinOnRegex,
   onAsStrArgsRegex,
-  OnSplitRegex
+  OnSplitRegex,
+  wordAndParts
 }
