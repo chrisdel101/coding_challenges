@@ -51,7 +51,6 @@ const COMPARISON_OPERATORS = {
   LESS: "<",
   GREATER_EQUAL: ">=",
   LESS_EQUAL: "<=",
-  COMMA: ",",
 }
 const LOGICAL_OPERATORS = {
   NOT: 'NOT',

@@ -9,10 +9,30 @@ class StacksStore {
   }
 }
 const PRECEDENCE_GROUPS = [
-  [KEYWORDS.MUTLI, KEYWORDS.DIVIDE, KEYWORDS.MODULO],
-  [KEYWORDS.ADD, KEYWORDS.SUBRACT],
-  [">", "<", "<>", "!="],
+  [ARITHMETIC_OPERATORS.MUTLI, ARITHMETIC_OPERATORS.DIVIDE, ARITHMETIC_OPERATORS.MODULO],
+  [ARITHMETIC_OPERATORS.ADD, ARITHMETIC_OPERATORS.SUBRACT],
+  Object.values(COMPARISON_OPERATORS),
+  Object.values(LOGICAL_OPERATORS)
+
 ];
+// NOT is applied to the right - takes a condition or boolean
+const executeNOT = (tokenStackbool, notCondition) => {
+  if(notCondition !== LOGICAL_OPERATORS.NOT) throw Error('executeNOT: not input is not correct')
+  if(typeof tokenStackbool !== Boolean) throw Error('executeNOT: bool input is not correct')
+  return !(tokenStackbool)
+}
+// takes AND two stack values to compare
+const executeAND = (tokenStackbools, andCondition) => {
+  if(andCondition !== LOGICAL_OPERATORS.AND) throw Error('executeAND: and input is not correct')
+  if(!tokenStackbools.every(isBool => typeof tokenStackbool === Boolean)) throw Error('executeAND: bool input is not correct')
+  return tokenStackbools[0] && tokenStackbools[1]
+}
+// takes OR two stack values to compare
+const executeOR = (tokenStackbools, andCondition) => {
+  if(andCondition !== LOGICAL_OPERATORS.OR) throw Error('executeOR: or input is not correct')
+  if(!tokenStackbools.every(isBool => typeof tokenStackbool === Boolean)) throw Error('executeOR: bool input is not correct')
+  return tokenStackbools[0] || tokenStackbools[1]
+}
 const executeAdd = (a, b) => {
   return Number(a) + Number(b)
 }
@@ -20,10 +40,10 @@ const executeSubtract = (a, b) => {
   return Number(a) - Number(b)
 }
 const executeMultiply = (a, b) => {
-  return Number(a) +  Number(b)
+  return Number(a) * Number(b)
 }
 const executeDivide = (a, b) => {
-   return Number(a) /  Number(b)
+   return Number(a) / Number(b)
 }
 const executeNegation = (a) => {
   return -(Number(a))
@@ -39,25 +59,28 @@ const computeCurrentStack = (tokenStack, operatorStack) => {
     const nextToken = tokenStack.shift()
     switch(currentOp) {
       case ARITHMETIC_OPERATORS.ADD:
-        result = executeAdd(result, nextToken)
+        result = executeAdd(nextToken, result)
         break
-      case ARITHMETIC_OPERATORS.SUBRACT:
-        result = executeSubtract(result, nextToken)
+        case ARITHMETIC_OPERATORS.MUTLI: 
+        result = executeMultiply(nextToken, result)
         break
-      case ARITHMETIC_OPERATORS.MUTLI: 
-        result = executeMultiply(result, nextToken)
-        break
-      case ARITHMETIC_OPERATORS.DIVIDE:
-        result = executeDivide(result, nextToken)
-        break
+        case ARITHMETIC_OPERATORS.DIVIDE:
+          result = executeDivide(nextToken, result)
+          break
+        case ARITHMETIC_OPERATORS.SUBRACT:
+          throw Error("computeCurrentStack: Should not ever be subtract op. Only adding negatives")
     }
     return result
   
   }
   
 };
-const compareOperators = (currentOperator, prevOperator) => {
-
+// if current is GE prev execute prev
+const isLowerEqOprPrecedence = (currentOperator, prevOperator, precedenceMap) => {
+  if(!prevOperator) return
+  const currentValue = precedenceMap.get(currentOperator)
+  const prevValue = precedenceMap.get(prevOperator)
+  return currentValue <= prevValue ? true : false 
 };
 // get count of each parens
 const getParensCount = (parensArr) => {
@@ -92,7 +115,7 @@ const parser = (commaSepLexemeArr) => {
       const next = commaSepLexemeArr[i+1];
       const currentStore = stacksStack[0];
       const previous = commaSepLexemeArr[i-1];
-      let {tokenStack, operatorStack } = currentStore;
+      let { tokenStack, operatorStack } = currentStore;
       // 3 cases: nested (()), (condition), IN(1,2,3)
       if (current === PAREN_OPEN) {
         // add new stack
@@ -102,7 +125,7 @@ const parser = (commaSepLexemeArr) => {
         operatorStack = stacksStack[0].operatorStack
         // add parens to P arr
         parensArr.push(current);
-        // prev is token 3( or parens_close )( - multiply
+        // prev is token '10(..' or parens_close '..)(..' - then multiply
         if(previous && previous.match(validTokensOnlyRegex) || previous === PAREN_CLOSE){
           operatorStack.unshift(ARITHMETIC_OPERATORS.MUTLI)
         } 
@@ -111,9 +134,13 @@ const parser = (commaSepLexemeArr) => {
         // add parens to P stack
         parensArr.push(current);
         // check opening brackets match existing
-        const parensCount = getParensCount(parensArr)
-        // check opening parens >= closing
-        if(parensCount[ARITHMETIC_OPERATORS.PAREN_OPEN] < parensCount[ARITHMETIC_OPERATORS.PAREN_CLOSE]) {
+        const { 
+          [PAREN_OPEN]: open,[PAREN_CLOSE]: close
+        } = getParensCount(
+          parensArr
+        )
+        // check opening parens >= closing at this point
+        if(open < close) {
           throw Error("Parens mismatch on closing braces")
         } 
         const result = computeCurrentStack(tokenStack, operatorStack);
@@ -126,25 +153,50 @@ const parser = (commaSepLexemeArr) => {
         tokenStack.unshift(result)
 
       } else if ( [ARITHMETIC_OPERATORS.DIVIDE, ARITHMETIC_OPERATORS.MUTLI, ARITHMETIC_OPERATORS.MODULO].includes(current)) {
-        // check previous is not a symbol, expect ), then error
+        //  check previous is not a symbol (<=, =, etc), expect parens ')' - then error
           if(previous && previous !== ARITHMETIC_OPERATORS.PAREN_CLOSE && previous.match(nonTokenOrSpace) || [...KEYWORDS, ...COMMANDS].includes(previous)) throw Error(`Operator error. Cannot execute ${current}following ${previous} symbol`)
+          if(isLowerEqOprPrecedence(current, operatorStack[0], precedenceMap)) {
+            const stackValues = [tokenStack.shift(), tokenStack.shift()]
+            const operatorValues = [operatorStack.shift()]
+            const result = computeCurrentStack(stackValues, operatorValues)
+            tokenStack.unshift(result)
+          }
           // add to stack
           operatorStack.unshift(current)
 
+
         // if it's + or -
       } else if([ARITHMETIC_OPERATORS.ADD, ARITHMETIC_OPERATORS.SUBRACT].includes(current)) {
+        if(isLowerEqOprPrecedence(current, operatorStack[0], precedenceMap)) {
+            const stackValues = [tokenStack.shift(), tokenStack.shift()]
+            const operatorValues = [operatorStack.shift()]
+            const result = computeCurrentStack(stackValues, operatorValues)
+            tokenStack.unshift(result)
+        }
         // if prev is ) or valid token add + to stack
         if(previous === PAREN_CLOSE || previous.match(validTokensOnlyRegex)){
           operatorStack.push(ADD)
         }
           
-      } else if(COMPARISON_OPERATORS.current){
+      } else if(COMPARISON_OPERATORS[current]){
+        if(isLowerEqOprPrecedence(current, operatorStack[0], precedenceMap)) {
+            const stackValues = [tokenStack.shift(), tokenStack.shift()]
+            const operatorValues = [operatorStack.shift()]
+            const result = computeCurrentStack(stackValues, operatorValues)
+            tokenStack.unshift(result)
+        }
         tokenStack.unshift(current)
-      } else if(LOGICAL_OPERATORS.current){
+      } else if(LOGICAL_OPERATORS[current]){
+         if(isLowerEqOprPrecedence(current, operatorStack[0], precedenceMap)) {
+            const stackValues = [tokenStack.shift(), tokenStack.shift()]
+            const operatorValues = [operatorStack.shift()]
+            const result = computeCurrentStack(stackValues, operatorValues)
+            tokenStack.unshift(result)
+        }
         operatorStack.unshift(current)
       // hitting here it's a token
       } else {
-        // if prev was minus negate it
+        // ADD NEGATIVE - if prev was minus negate it
         if(previous === ARITHMETIC_OPERATORS.SUBRACT){
           const negateCurrent = executeNegation(current)
           tokenStack.unshift(negateCurrent)
@@ -156,9 +208,14 @@ const parser = (commaSepLexemeArr) => {
         }
       }
     }
-    const parensCount = getParensCount(parensArr)
+    const { 
+      [PAREN_OPEN]: open,[PAREN_CLOSE]: close
+    } = getParensCount(
+      parensArr
+    )
     // parens stack must be empty
-    if (parensCount[ARITHMETIC_OPERATORS.PAREN_OPEN] !== parensCount[ARITHMETIC_OPERATORS.PAREN_CLOSE]) throw Error("Unmatched opening bracket");
+    if (open !== close)
+      throw Error("Unmatched opening bracket at end");
   } catch (e) {
     console.error("Catch", e);
   }
@@ -168,7 +225,7 @@ const commaSepLexemeArr =
   "(a.id = b.id OR (a.x<>b.x) OR (a.y + 2 <= POWER(2,2)))".match(OnSplitRegex);
 const commaSepLexemeArr1 =
   "(a.id = b.id OR (a.x<>b.x) OR (a.y + 2 <= POWER(2,2)))".match(OnSplitRegex);
-const commaSepLexemeArr2 = "(-2 * 2 * (6 + 4) / 2)".match(OnSplitRegex);
+const commaSepLexemeArr2 = "NOT (-2 * 2 * (6 + 4) / 2)".match(OnSplitRegex);
 parser(commaSepLexemeArr2);
 
 // module.exports = { parser };
