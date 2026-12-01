@@ -16,22 +16,19 @@ const PRECEDENCE_GROUPS = [
 
 ];
 // NOT is applied to the right - takes a condition or boolean
-const executeNOT = (tokenStackbool, notCondition) => {
-  if(notCondition !== LOGICAL_OPERATORS.NOT) throw Error('executeNOT: not input is not correct')
-  if(typeof tokenStackbool !== Boolean) throw Error('executeNOT: bool input is not correct')
-  return !(tokenStackbool)
+const executeNOT = (a) => {
+  if(typeof a !== 'boolean') throw Error('executeNOT: notCondition is not correct bool')
+  return !(a)
 }
 // takes AND two stack values to compare
-const executeAND = (tokenStackbools, andCondition) => {
-  if(andCondition !== LOGICAL_OPERATORS.AND) throw Error('executeAND: and input is not correct')
-  if(!tokenStackbools.every(isBool => typeof tokenStackbool === Boolean)) throw Error('executeAND: bool input is not correct')
-  return tokenStackbools[0] && tokenStackbools[1]
+const executeAND = (a, b) => {
+  if(![a,b].every(isBool => typeof andConditionsToCheck === 'boolean')) throw Error('executeAND: bool input is not correct')
+  return a && b
 }
 // takes OR two stack values to compare
-const executeOR = (tokenStackbools, andCondition) => {
-  if(andCondition !== LOGICAL_OPERATORS.OR) throw Error('executeOR: or input is not correct')
-  if(!tokenStackbools.every(isBool => typeof tokenStackbool === Boolean)) throw Error('executeOR: bool input is not correct')
-  return tokenStackbools[0] || tokenStackbools[1]
+const executeOR = (a, b) => {
+  if(![a,b].every(isBool => typeof tokenStackbool === 'boolean')) throw Error('executeOR: bool input is not correct')
+  return a || b
 }
 const executeAdd = (a, b) => {
   return Number(a) + Number(b)
@@ -45,34 +42,71 @@ const executeMultiply = (a, b) => {
 const executeDivide = (a, b) => {
    return Number(a) / Number(b)
 }
+const executeModulo = (a, b) => {
+   return Number(a) % Number(b)
+}
 const executeNegation = (a) => {
   return -(Number(a))
 }
+const executeLessThanEqualTo = (a, b) => {
+  return Number(a) <= Number(b)
+}
+const executeLessThan = (a, b) => {
+  return Number(a) < Number(b)
+}
+const executeGreaterThanEqualTo = (a, b) => {
+  return Number(a) >= Number(b)
+}
+const executeGreaterThan = (a, b) => {
+  return Number(a) > Number(b)
+}
+const executeEqualTo = (a, b) => {
+  return Number(a) === Number(b)
+}
+const executeInequalTo = (a, b) => {
+  return Number(a) !== Number(b)
+}
+const comparisonExecutionMap = {
+  [COMPARISON_OPERATORS.GREATER_EQUAL]: executeGreaterThanEqualTo,
+  [COMPARISON_OPERATORS.GREATER]: executeGreaterThan,
+  [COMPARISON_OPERATORS.LESS_EQUAL]: executeLessThanEqualTo,
+  [COMPARISON_OPERATORS.LESS]: executeLessThan,
+  [COMPARISON_OPERATORS.EQUAL]: executeEqualTo,
+  [COMPARISON_OPERATORS.INEQUAL]: executeInequalTo,
+}
+const arithmeticExecutionMap = {
+  [ARITHMETIC_OPERATORS.ADD]: executeAdd,
+  [ARITHMETIC_OPERATORS.DIVIDE]: executeDivide,
+  [ARITHMETIC_OPERATORS.MUTLI]: executeMultiply,
+  [ARITHMETIC_OPERATORS.MODULO]: executeModulo,
+}
+const logicalExecutionMap = {
+  [LOGICAL_OPERATORS.AND]: executeAND,
+  [LOGICAL_OPERATORS.OR]: executeOR,
+  [LOGICAL_OPERATORS.NOT]: executeNOT,
+}
+const allOperatorsExecutionMap = {
+  ...comparisonExecutionMap,
+  ...arithmeticExecutionMap,
+  ...logicalExecutionMap
+}
+
 
 // [1,2,3], [*, +] - inputs can be full stacks or segments
 const computeInputStacks = (tokenStack, operatorStack) => {
-  if((tokenStack.length - operatorStack.length) != 1) throw Error("computeInputStacks: stack lengths mismatch")
+  // check if logical operation
+  // if((tokenStack.length - operatorStack.length) != 1) throw Error("computeInputStacks: stack lengths mismatch")
+  let isNotOperator = operatorStack[0]
   // start with first token alone
   let result = tokenStack.shift()
   for (let i = tokenStack.length - 1; i >= 0; i--) {
-    const currentOp = operatorStack.shift()
+    currentOp = operatorStack.shift()
     const nextToken = tokenStack.shift()
-    switch(currentOp) {
-      case ARITHMETIC_OPERATORS.ADD:
-        result = executeAdd(nextToken, result)
-        break
-        case ARITHMETIC_OPERATORS.MUTLI: 
-        result = executeMultiply(nextToken, result)
-        break
-        case ARITHMETIC_OPERATORS.DIVIDE:
-          result = executeDivide(nextToken, result)
-          break
-        case ARITHMETIC_OPERATORS.SUBRACT:
-          throw Error("computeInputStacks: Should not ever be subtract op. Only adding negatives")
-    }
-    return result
-  
+    const executor = allOperatorsExecutionMap[currentOp]
+    if(currentOp === LOGICAL_OPERATORS.NOT) result = executeNOT(result)
+    else executor && (result = executor(nextToken, result))
   }
+  return result
   
 };
 // if current is LE prev operator execute the prev since its GE
@@ -82,16 +116,16 @@ const isCurrentOperatorLower = (currentOperator, prevOperator, precedenceMap) =>
   const prevValue = precedenceMap.get(prevOperator)
   return currentValue <= prevValue ? true : false 
 };
-// run after GE prev operator was found - takes stacks by reference 
+// run only after GE prev operator is true- takes stacks by reference 
 const computeAllOperatorPrecedence = (currentOperator, tokenStack, operatorStack, precedenceMap) => {
     while(isCurrentOperatorLower(currentOperator, operatorStack[0], precedenceMap)) {
-        const stackValues = [tokenStack.shift(), tokenStack.shift()]
-        const operatorValues = [operatorStack.shift()]
-        const result = computeInputStacks(stackValues, operatorValues)
-        tokenStack.unshift(result)
-      }
-    
-  }
+      // filter out any undefined - if single bool only
+      const stackValues = [tokenStack.shift(), tokenStack.shift()].filter(val => !!val)
+      const operatorValues = [operatorStack.shift()]
+      const result = computeInputStacks(stackValues, operatorValues)
+      tokenStack.unshift(result)
+    }
+}
 // get count of each parens
 const getParensCount = (parensArr) => {
   return parensArr.reduce((acc, paren) => { 
@@ -213,7 +247,7 @@ const parser = (commaSepLexemeArr) => {
         }
       }
     }
-    const { tokenStack, operatorStack  } = stacksStack[0]
+    const { tokenStack, operatorStack } = stacksStack[0]
     const result = computeInputStacks(tokenStack, operatorStack)
     const { 
       [PAREN_OPEN]: open,[PAREN_CLOSE]: close
@@ -235,12 +269,13 @@ const commaSepLexemeArr1 =
   "(a.id = b.id OR (a.x<>b.x) OR (a.y + 2 <= POWER(2,2)))".match(OnSplitRegex);
 const commaSepLexemeArr2 = "NOT (-2 * 2 * (6 + 4) / 2)".match(OnSplitRegex);
 const commaSepLexemeArr3 = "3 (-2 * 2 != (6 + 4) / 2) OR NOT FALSE".match(OnSplitRegex);
-const testArr =
-  "1 + 2 * 3 - 4"
-    .match(
-      OnSplitRegex
-    )
+const commaSepLexemeArr4 = "NOT (-2 >= 3) OR NOT false".match(OnSplitRegex);
+const commaSepLexemeArr5 = "NOT 1<=2 OR (0<1 OR 3>2)".match(OnSplitRegex);
+const commaSepLexemeArr7 = "NOT true OR true".match(OnSplitRegex);
+// const testArr = "(((1+ (2* 3))))".match(OnSplitRegex)
 // parser(testArr)
-parser(testArr);
+parser(commaSepLexemeArr7);
 
-// module.exports = { parser };
+module.exports = { parser };
+
+
