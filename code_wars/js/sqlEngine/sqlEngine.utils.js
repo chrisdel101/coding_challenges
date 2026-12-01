@@ -111,7 +111,6 @@ const parser = (commaSepLexemeArr) => {
   try {
     // arr of stacks- need push to end and pop off end
     const stacksStack = [new StacksStore()]; // add init stack
-    const operatorStack = [];
     const parensArr = [];
     const precedenceMap = new Map();
     [...PRECEDENCE_GROUPS].reverse().forEach((group, level) => {
@@ -214,6 +213,8 @@ const parser = (commaSepLexemeArr) => {
         }
       }
     }
+    const { tokenStack, operatorStack  } = stacksStack[0]
+    const result = computeInputStacks(tokenStack, operatorStack)
     const { 
       [PAREN_OPEN]: open,[PAREN_CLOSE]: close
     } = getParensCount(
@@ -222,6 +223,7 @@ const parser = (commaSepLexemeArr) => {
     // parens stack must be empty
     if (open !== close)
       throw Error("Unmatched opening bracket at end");
+    return result
   } catch (e) {
     console.error("Catch", e);
   }
