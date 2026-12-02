@@ -22,12 +22,18 @@ const executeNOT = (a) => {
 }
 // takes AND two stack values to compare
 const executeAND = (a, b) => {
-  if(![a,b].every(val => typeof val === 'boolean' || val?.toUpperCase() !== undefined)) throw Error('executeAND: bool input is not correct')
+  if(![a,b].every(val => typeof val === 'boolean' ||  BOOLEANS[a?.toUpperCase()])) throw Error('executeAND: bool input is not correct')
+  // handle bools or strs
+  a = typeof a === 'boolean' ? a :  BOOLEANS[a.toUpperCase()]
+  b = typeof b === 'boolean' ? b :  BOOLEANS[b.toUpperCase()]
   return a && b
 }
 // takes OR two stack values to compare
 const executeOR = (a, b) => {
-  if(![a,b].every(val => typeof val === 'boolean' || val?.toUpperCase() !== undefined)) throw Error('executeOR: bool input is not correct')
+  if(![a,b].every(val => typeof val === 'boolean' ||  BOOLEANS[a?.toUpperCase()])) throw Error('executeOR: bool input is not correct')
+     // handle bools or strs
+  a = typeof a === 'boolean' ? a :  BOOLEANS[a.toUpperCase()]
+  b = typeof b === 'boolean' ? b :  BOOLEANS[b.toUpperCase()]
   return a || b
 }
 const executeAdd = (a, b) => {
@@ -61,10 +67,10 @@ const executeGreaterThan = (a, b) => {
   return Number(a) > Number(b)
 }
 const executeEqualTo = (a, b) => {
-  return Number(a) === Number(b)
+  return String(a) === String(b)
 }
 const executeInequalTo = (a, b) => {
-  return Number(a) !== Number(b)
+  return String(a) !== String(b)
 }
 const comparisonExecutionMap = {
   [COMPARISON_OPERATORS.GREATER_EQUAL]: executeGreaterThanEqualTo,
@@ -260,7 +266,7 @@ const commaSepLexemeArr4 = "NOT (-2 >= 3) OR NOT false".match(OnSplitRegex);
 const commaSepLexemeArr5 = "NOT 1<=2 OR (0<1 OR 3>2)".match(OnSplitRegex);
 // const commaSepLexemeArr7 = "NOT true AND true".match(OnSplitRegex);
 const commaSepLexemeArr6 = "(((1+ (2* 3))))".match(OnSplitRegex)
-const commaSepLexemeArr8 = "10 % 4 + 1".match(OnSplitRegex)
+const commaSepLexemeArr8 = "true".match(OnSplitRegex)
 // parser(testArr)
 parser(commaSepLexemeArr8);
 
