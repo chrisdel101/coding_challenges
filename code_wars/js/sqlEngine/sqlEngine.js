@@ -96,7 +96,7 @@ const onAsStrArgsRegex = new RegExp(
 //   String.raw`(?<=\b\s+(?:(?!join\b)\S+\s+)*)(?!join\b)\S+`, 'gi'
 // )
 // takes the args for a single ON and splits it
-const OnSplitRegex = new RegExp(String.raw`${wordAndParts}|(=|>=|<=|<>|>|<|!=|\)|\(|\*|\/|\+|\-|\'.*?\'|\,)`, 'gi')
+const OnSplitRegex = new RegExp(String.raw`${wordAndParts}|(=|>=|<=|<>|>|<|!=|%|\)|\(|\*|\/|\+|\-|\'.*?\'|\,)`, 'gi')
 
 function SQLEngine(database) {
   this.execute = function (query) {

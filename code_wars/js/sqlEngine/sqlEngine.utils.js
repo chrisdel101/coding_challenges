@@ -140,8 +140,12 @@ const checkParensMatch = (parensArr) => {
 }
 const parser = (commaSepLexemeArr) => {
   try {
+    if(!commaSepLexemeArr) return
+    // manually wrap with parens - handles final calculation on last parens
+    commaSepLexemeArr.unshift(ARITHMETIC_OPERATORS.PAREN_OPEN)
+    commaSepLexemeArr.push(ARITHMETIC_OPERATORS.PAREN_CLOSE)
     // arr of stacks- need push to end and pop off end
-    const stacksStack = [new StacksStore()]; // add init stack
+    const stacksStack = []; // add init stack
     const parensArr = [];
     const precedenceMap = new Map();
     [...PRECEDENCE_GROUPS].reverse().forEach((group, level) => {
@@ -149,103 +153,89 @@ const parser = (commaSepLexemeArr) => {
         precedenceMap.set(op, level);
       }
     });
+    let result
     for (let i = 0; i < commaSepLexemeArr.length; i++) {
       if (!stacksStack) throw Error("Stacks cannot be empty");
       const current = commaSepLexemeArr[i];
       const next = commaSepLexemeArr[i+1];
-      const currentStore = stacksStack[0];
       const previous = commaSepLexemeArr[i-1];
-      let { tokenStack, operatorStack } = currentStore;
       // 3 cases: nested (()), (condition), IN(1,2,3)
       if (current === PAREN_OPEN) {
+        // MULTIPLY  - prev is token '10(..' or parens_close '..)(..'
+        if(previous && previous.match(validTokensOnlyRegex) || previous === PAREN_CLOSE){ 
+          // add multiply to parent stack - vals not recomputed
+          stacksStack[0].operatorStack.unshift(ARITHMETIC_OPERATORS.MUTLI)
+        } 
         // add new stack
         stacksStack.unshift(new StacksStore());
         // add parens to P arr
         parensArr.push(current);
-        // MULTIPLY  - prev is token '10(..' or parens_close '..)(..'
-        if(previous && previous.match(validTokensOnlyRegex) || previous === PAREN_CLOSE){ 
-          // add multiply to parent stack - vals not recomputed
-          operatorStack.unshift(ARITHMETIC_OPERATORS.MUTLI)
-        } 
-        //  // recompute stack vals
-        // tokenStack = stacksStack[0].tokenStack
-        // operatorStack = stacksStack[0].operatorStack
       // ) execute stack and remove it
       } else if (current === PAREN_CLOSE) {
         // add parens to P stack
         parensArr.push(current);
         // check opening brackets match existing
-        const { 
-          [PAREN_OPEN]: open,[PAREN_CLOSE]: close
-        } = getParensCount(
-          parensArr
-        )
+        const { [PAREN_OPEN]: open,[PAREN_CLOSE]: close } = getParensCount(parensArr)
         // check opening parens >= closing at this point
         if(open < close) {
           throw Error("Parens mismatch on closing braces")
         } 
-        const result = computeInputStacks(tokenStack, operatorStack);
+        result = computeInputStacks(stacksStack[0].tokenStack, stacksStack[0].operatorStack);
         // remove current stack
-        stacksStack.shift()
-        if(!stacksStack[0]) throw Error("stack is misssing")
-        // recompute stack val
-        tokenStack = stacksStack[0].tokenStack
+        stacksStack?.shift()
+        // if(!stacksStack[0]) throw Error("stack is misssing")
+        if(stacksStack[0]){
+          // recompute stack val
+        stacksStack[0].tokenStack.unshift(result)
         // push result to prev stack
-        tokenStack.unshift(result)
+        }
 
       } else if ( [ARITHMETIC_OPERATORS.DIVIDE, ARITHMETIC_OPERATORS.MUTLI, ARITHMETIC_OPERATORS.MODULO].includes(current)) {
         //  check previous is not a symbol (<=, =, etc), expect parens ')' - then error
           if(previous && previous !== ARITHMETIC_OPERATORS.PAREN_CLOSE && previous.match(nonTokenOrSpace) || [...KEYWORDS, ...COMMANDS].includes(previous)) {
             throw Error(`Operator error. Cannot execute ${current}following ${previous} symbol`)
           }
-          if(isCurrentOperatorLower(current, operatorStack[0], precedenceMap)) {
-            computeAllOperatorPrecedence(current, tokenStack, operatorStack, precedenceMap)
-            // const stackValues = [tokenStack.shift(), tokenStack.shift()]
-            // const operatorValues = [operatorStack.shift()]
-            // const result = computeInputStacks(stackValues, operatorValues)
-            // tokenStack.unshift(result)
+         
+          if(isCurrentOperatorLower(current, stacksStack[0].operatorStack[0], precedenceMap)) {
+            computeAllOperatorPrecedence(current, stacksStack[0].tokenStack, stacksStack[0].operatorStack, precedenceMap)
           }
           // add to stack
-          operatorStack.unshift(current)
-
-          
+          stacksStack[0].operatorStack.unshift(current)
           // if it's + or -
         } else if([ARITHMETIC_OPERATORS.ADD, ARITHMETIC_OPERATORS.SUBRACT].includes(current)) {
-          if(isCurrentOperatorLower(current, operatorStack[0], precedenceMap)) {
-            computeAllOperatorPrecedence(current, tokenStack, operatorStack, precedenceMap)
+          if(isCurrentOperatorLower(current, stacksStack[0].operatorStack[0], precedenceMap)) {
+            computeAllOperatorPrecedence(current, stacksStack[0].tokenStack, stacksStack[0].operatorStack, precedenceMap)
           }
           // if prev is ) or valid token add + to stack
           if(previous === PAREN_CLOSE || previous.match(validTokensOnlyRegex)){
-            operatorStack.push(ADD) 
+            stacksStack[0].operatorStack.push(ADD) 
           }
           
       } else if(Object.values(COMPARISON_OPERATORS).includes(current)){
         // if current op is located execute the prev operator
-        if(isCurrentOperatorLower(current, operatorStack[0], precedenceMap)) {
-          computeAllOperatorPrecedence(current, tokenStack, operatorStack, precedenceMap)
+        if(isCurrentOperatorLower(current, stacksStack[0].operatorStack[0], precedenceMap)) {
+          computeAllOperatorPrecedence(current, stacksStack[0].tokenStack, stacksStack[0].operatorStack, precedenceMap)
         }
-        operatorStack.unshift(current)
+        stacksStack[0].operatorStack.unshift(current)
       } else if(LOGICAL_OPERATORS[current]){
-         if(isCurrentOperatorLower(current, operatorStack[0], precedenceMap)) {
-          computeAllOperatorPrecedence(current, tokenStack, operatorStack, precedenceMap)
+         if(isCurrentOperatorLower(current, stacksStack[0].operatorStack[0], precedenceMap)) {
+          computeAllOperatorPrecedence(current, stacksStack[0].tokenStack, stacksStack[0].operatorStack, precedenceMap)
         }
-        operatorStack.unshift(current)
+        stacksStack[0].operatorStack.unshift(current)
       // hitting here it's a token
       } else {
         // ADD NEGATIVE - if prev was minus negate it
         if(previous === ARITHMETIC_OPERATORS.SUBRACT){
           const negateCurrent = executeNegation(current)
-          tokenStack.unshift(negateCurrent)
+          stacksStack[0].tokenStack.unshift(negateCurrent)
         // prev is closing parens ex (2)3 - multiply
         } else if(previous === PAREN_CLOSE){
-          operatorStack.unshift(ARITHMETIC_OPERATORS.MUTLI)
+          stacksStack[0].operatorStack.unshift(ARITHMETIC_OPERATORS.MUTLI)
         } else {
-          tokenStack.unshift(current)
+          stacksStack[0].tokenStack.unshift(current)
         }
       }
     }
-    const { tokenStack, operatorStack } = stacksStack[0]
-    const result = computeInputStacks(tokenStack, operatorStack)
     const { 
       [PAREN_OPEN]: open,[PAREN_CLOSE]: close
     } = getParensCount(
@@ -268,10 +258,11 @@ const commaSepLexemeArr2 = "NOT (-2 * 2 * (6 + 4) / 2)".match(OnSplitRegex);
 const commaSepLexemeArr3 = "3 (-2 * 2 != (6 + 4) / 2) OR NOT FALSE".match(OnSplitRegex);
 const commaSepLexemeArr4 = "NOT (-2 >= 3) OR NOT false".match(OnSplitRegex);
 const commaSepLexemeArr5 = "NOT 1<=2 OR (0<1 OR 3>2)".match(OnSplitRegex);
-const commaSepLexemeArr7 = "NOT true AND true".match(OnSplitRegex);
-// const testArr = "(((1+ (2* 3))))".match(OnSplitRegex)
+// const commaSepLexemeArr7 = "NOT true AND true".match(OnSplitRegex);
+const commaSepLexemeArr6 = "(((1+ (2* 3))))".match(OnSplitRegex)
+const commaSepLexemeArr8 = "10 % 4 + 1".match(OnSplitRegex)
 // parser(testArr)
-parser(commaSepLexemeArr5);
+parser(commaSepLexemeArr8);
 
 module.exports = { parser };
 
