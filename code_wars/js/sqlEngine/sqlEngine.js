@@ -57,6 +57,10 @@ const LOGICAL_OPERATORS = {
   AND: 'AND',
   OR: 'OR'
 }
+const BOOLEANS = {
+  TRUE: true,
+  FALSE: false
+}
 const COMMANDS = ["SELECT", "FROM", "JOIN", "WHERE"]
 var commandsMap = Object.fromEntries(COMMANDS.map(v => [v, v]));
 const KEYWORDS = ["AND", "OR", "NOT", "BETWEEN", "IS NOT NULL", "NULL", "LIKE", "NOT LIKE", "POWER", "ON"]
@@ -148,7 +152,7 @@ const engine = new SQLEngine(movieDatabase)
 //   'SELECT Orders.OrderID, people, Customers.CustomerName, Orders.OrderDate FROM Orders, People.id JOIN Customers ON Orders.CustomerID=Customers.CustomerID JOIN Customers ON Orders.CustomerID=Customers.CustomerID',
 // )
 // const test3 = engine.execute(
-// "SELECT Orders.OrderID, people, Customers.CustomerName, Orders.OrderDate FROM Orders, People.id JOIN Customers ON (a.id = b.id OR (a.x<>b.x))AND c.y!=3 AND(c.a<1 OR c.b>2) AND c.c<=4 AND c.d>=5 AND NOT c.e BETWEEN 1 AND 10 AND c.f NOT IN(1,2, 3) AND c.g IS NOT NULL AND c.h IS NULL AND LOWER(c.i) NOT LIKE 'a b%' AND c.j LIKE'x' AND POWER(2,2) == -4 JOIN people ON people.stars WHERE 1=1")
+// "SELECT Orders.OrderID, people, Customers.CustomerName, Orders.OrderDate FROM Orders, People.id JOIN Customers ON (a.id = b.id OR (a.x<>b.x))AND c.y!=3 AND (c.a<1 OR c.b>2) AND c.c<=4 AND c.d>=5 AND NOT c.e BETWEEN 1 AND 10 AND c.f NOT IN(1,2, 3) AND c.g IS NOT NULL AND c.h IS NULL AND LOWER(c.i) NOT LIKE 'a b%' AND c.j LIKE'x' AND POWER(2,2) == -4 JOIN people ON people.stars WHERE 1=1")
 
 module.exports = {
   nonTokenOrSpace,
@@ -167,5 +171,6 @@ module.exports = {
   joinOnRegex,
   onAsStrArgsRegex,
   OnSplitRegex,
-  wordAndParts
+  wordAndParts,
+  BOOLEANS
 }

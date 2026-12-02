@@ -1,4 +1,4 @@
-const { ARITHMETIC_OPERATORS, COMMANDS, commandsMap, KEYWORDS, keywordsMap, keywordBoundaries, validTokensOnlyRegex, selectFromRegex, fromJoinRegex, joinOnRegex, onAsStrArgsRegex, nonTokenOrSpace, COMPARISON_OPERATORS, LOGICAL_OPERATORS, wordAndParts, OnSplitRegex } = require('./sqlEngine.js')
+const { ARITHMETIC_OPERATORS, COMMANDS, commandsMap, KEYWORDS, keywordsMap, keywordBoundaries, validTokensOnlyRegex, selectFromRegex, fromJoinRegex, joinOnRegex, onAsStrArgsRegex, nonTokenOrSpace, COMPARISON_OPERATORS, LOGICAL_OPERATORS, wordAndParts, OnSplitRegex, BOOLEANS } = require('./sqlEngine.js')
 const { PAREN_CLOSE, PAREN_OPEN, MODULO, MUTLI, DIVIDE, ADD, SUBRACT } = ARITHMETIC_OPERATORS
 class StacksStore {
   tokenStack;
@@ -12,22 +12,22 @@ const PRECEDENCE_GROUPS = [
   [ARITHMETIC_OPERATORS.MUTLI, ARITHMETIC_OPERATORS.DIVIDE, ARITHMETIC_OPERATORS.MODULO],
   [ARITHMETIC_OPERATORS.ADD, ARITHMETIC_OPERATORS.SUBRACT],
   Object.values(COMPARISON_OPERATORS),
-  Object.values(LOGICAL_OPERATORS)
+  ...Object.values(LOGICAL_OPERATORS).map(op => [op])
 
 ];
 // NOT is applied to the right - takes a condition or boolean
 const executeNOT = (a) => {
-  if(typeof a !== 'boolean') throw Error('executeNOT: notCondition is not correct bool')
+  if(typeof a !== 'boolean' && BOOLEANS[a?.toUpperCase()] === undefined) throw Error('executeNOT: notCondition is not correct bool')
   return !(a)
 }
 // takes AND two stack values to compare
 const executeAND = (a, b) => {
-  if(![a,b].every(isBool => typeof andConditionsToCheck === 'boolean')) throw Error('executeAND: bool input is not correct')
+  if(![a,b].every(val => typeof val === 'boolean' || val?.toUpperCase() !== undefined)) throw Error('executeAND: bool input is not correct')
   return a && b
 }
 // takes OR two stack values to compare
 const executeOR = (a, b) => {
-  if(![a,b].every(isBool => typeof tokenStackbool === 'boolean')) throw Error('executeOR: bool input is not correct')
+  if(![a,b].every(val => typeof val === 'boolean' || val?.toUpperCase() !== undefined)) throw Error('executeOR: bool input is not correct')
   return a || b
 }
 const executeAdd = (a, b) => {
@@ -94,19 +94,16 @@ const allOperatorsExecutionMap = {
 
 // [1,2,3], [*, +] - inputs can be full stacks or segments
 const computeInputStacks = (tokenStack, operatorStack) => {
-  // check if logical operation
-  // if((tokenStack.length - operatorStack.length) != 1) throw Error("computeInputStacks: stack lengths mismatch")
-  let isNotOperator = operatorStack[0]
-  // start with first token alone
-  let result = tokenStack.shift()
-  for (let i = tokenStack.length - 1; i >= 0; i--) {
-    currentOp = operatorStack.shift()
-    const nextToken = tokenStack.shift()
-    const executor = allOperatorsExecutionMap[currentOp]
-    if(currentOp === LOGICAL_OPERATORS.NOT) result = executeNOT(result)
-    else executor && (result = executor(nextToken, result))
-  }
-  return result
+    // start with first token alone
+    let result = tokenStack.shift()
+    while (operatorStack.length) {
+      const currentOp = operatorStack.shift()
+      const executor = allOperatorsExecutionMap[currentOp]
+      if(currentOp === LOGICAL_OPERATORS.NOT) result = executor(result)
+      // shift off token inline as next token
+      else executor && (result = executor(tokenStack.shift(), result))
+    }
+    return result
   
 };
 // if current is LE prev operator execute the prev since its GE
@@ -120,7 +117,7 @@ const isCurrentOperatorLower = (currentOperator, prevOperator, precedenceMap) =>
 const computeAllOperatorPrecedence = (currentOperator, tokenStack, operatorStack, precedenceMap) => {
     while(isCurrentOperatorLower(currentOperator, operatorStack[0], precedenceMap)) {
       // filter out any undefined - if single bool only
-      const stackValues = [tokenStack.shift(), tokenStack.shift()].filter(val => !!val)
+      const stackValues = [tokenStack.shift(), tokenStack.shift()].filter(val => val !== undefined)
       const operatorValues = [operatorStack.shift()]
       const result = computeInputStacks(stackValues, operatorValues)
       tokenStack.unshift(result)
@@ -271,10 +268,10 @@ const commaSepLexemeArr2 = "NOT (-2 * 2 * (6 + 4) / 2)".match(OnSplitRegex);
 const commaSepLexemeArr3 = "3 (-2 * 2 != (6 + 4) / 2) OR NOT FALSE".match(OnSplitRegex);
 const commaSepLexemeArr4 = "NOT (-2 >= 3) OR NOT false".match(OnSplitRegex);
 const commaSepLexemeArr5 = "NOT 1<=2 OR (0<1 OR 3>2)".match(OnSplitRegex);
-const commaSepLexemeArr7 = "NOT true OR true".match(OnSplitRegex);
+const commaSepLexemeArr7 = "NOT true AND true".match(OnSplitRegex);
 // const testArr = "(((1+ (2* 3))))".match(OnSplitRegex)
 // parser(testArr)
-parser(commaSepLexemeArr7);
+parser(commaSepLexemeArr5);
 
 module.exports = { parser };
 

@@ -12,12 +12,7 @@ const testArr4 = "1 - 2 * 3".match(OnSplitRegex)
 const testArr5 = "(1 - 2) * 3".match(OnSplitRegex)
 
 const testArr7 = "NOT 1<=2 OR (0<1 OR 3>2)".match(OnSplitRegex)
-[not]
-[false]
-not false
-[true]
-[true,true]
-[Or, or]
+
 const test1 = parser(testArr1)
 const test2 = parser(testArr2)
 const test3 = parser(testArr3)
