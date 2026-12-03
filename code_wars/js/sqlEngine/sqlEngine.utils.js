@@ -22,7 +22,7 @@ const executeNOT = (a) => {
 }
 // takes AND two stack values to compare
 const executeAND = (a, b) => {
-  if(![a,b].every(val => typeof val === 'boolean' ||  BOOLEANS[a?.toUpperCase()])) throw Error('executeAND: bool input is not correct')
+  if(![a,b].every(val => typeof val === 'boolean' ||  BOOLEANS[val?.toUpperCase()] !== undefined)) throw Error('executeAND: bool input is not correct')
   // handle bools or strs
   a = typeof a === 'boolean' ? a :  BOOLEANS[a.toUpperCase()]
   b = typeof b === 'boolean' ? b :  BOOLEANS[b.toUpperCase()]
@@ -30,7 +30,7 @@ const executeAND = (a, b) => {
 }
 // takes OR two stack values to compare
 const executeOR = (a, b) => {
-  if(![a,b].every(val => typeof val === 'boolean' ||  BOOLEANS[a?.toUpperCase()])) throw Error('executeOR: bool input is not correct')
+  if(![a,b].every(val => typeof val === 'boolean' ||  BOOLEANS[val?.toUpperCase()] !== undefined)) throw Error('executeOR: bool input is not correct')
      // handle bools or strs
   a = typeof a === 'boolean' ? a :  BOOLEANS[a.toUpperCase()]
   b = typeof b === 'boolean' ? b :  BOOLEANS[b.toUpperCase()]
@@ -78,6 +78,7 @@ const comparisonExecutionMap = {
   [COMPARISON_OPERATORS.LESS_EQUAL]: executeLessThanEqualTo,
   [COMPARISON_OPERATORS.LESS]: executeLessThan,
   [COMPARISON_OPERATORS.EQUAL]: executeEqualTo,
+  [COMPARISON_OPERATORS.BANG_INEQUAL]: executeInequalTo,
   [COMPARISON_OPERATORS.INEQUAL]: executeInequalTo,
 }
 const arithmeticExecutionMap = {
@@ -85,6 +86,7 @@ const arithmeticExecutionMap = {
   [ARITHMETIC_OPERATORS.DIVIDE]: executeDivide,
   [ARITHMETIC_OPERATORS.MUTLI]: executeMultiply,
   [ARITHMETIC_OPERATORS.MODULO]: executeModulo,
+  [ARITHMETIC_OPERATORS.SUBRACT]: executeSubtract
 }
 const logicalExecutionMap = {
   [LOGICAL_OPERATORS.AND]: executeAND,
@@ -211,12 +213,26 @@ const parser = (commaSepLexemeArr) => {
         } else if([ARITHMETIC_OPERATORS.ADD, ARITHMETIC_OPERATORS.SUBRACT].includes(current)) {
           if(isCurrentOperatorLower(current, stacksStack[0].operatorStack[0], precedenceMap)) {
             computeAllOperatorPrecedence(current, stacksStack[0].tokenStack, stacksStack[0].operatorStack, precedenceMap)
+          } else if(previous === PAREN_CLOSE || previous.match(validTokensOnlyRegex)) {
+            // always push the plus sign
+            if(current === ARITHMETIC_OPERATORS.ADD){
+              stacksStack[0].operatorStack.push(ADD) 
+            else it's minus sign - push if 
+            } else {
+
+            }
+          } else if(current === ARITHMETIC_OPERATORS.SUBRACT){ 
+            // current & prev are minus it's double negative --2, add + to stack
+            if(previous === ARITHMETIC_OPERATORS.SUBRACT){
+              stacksStack[0]. operatorStack.push(ADD)
+            }
+             // if next is ( then  - (...) add minus to stack and zero
+            if(next === ARITHMETIC_OPERATORS.PAREN_OPEN){
+              !stacksStack[0].tokenStack.length && stacksStack[0].tokenStack.push(0)
+              stacksStack[0].operatorStack.push(SUBRACT)
+              // if prev is ) or valid token add + to stack
           }
-          // if prev is ) or valid token add + to stack
-          if(previous === PAREN_CLOSE || previous.match(validTokensOnlyRegex)){
-            stacksStack[0].operatorStack.push(ADD) 
-          }
-          
+        } 
       } else if(Object.values(COMPARISON_OPERATORS).includes(current)){
         // if current op is located execute the prev operator
         if(isCurrentOperatorLower(current, stacksStack[0].operatorStack[0], precedenceMap)) {
@@ -266,7 +282,7 @@ const commaSepLexemeArr4 = "NOT (-2 >= 3) OR NOT false".match(OnSplitRegex);
 const commaSepLexemeArr5 = "NOT 1<=2 OR (0<1 OR 3>2)".match(OnSplitRegex);
 // const commaSepLexemeArr7 = "NOT true AND true".match(OnSplitRegex);
 const commaSepLexemeArr6 = "(((1+ (2* 3))))".match(OnSplitRegex)
-const commaSepLexemeArr8 = "true".match(OnSplitRegex)
+const commaSepLexemeArr8 = "10 - (2 - 3)".match(OnSplitRegex)
 // parser(testArr)
 parser(commaSepLexemeArr8);
 
