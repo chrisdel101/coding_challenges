@@ -49,7 +49,7 @@ const parser = (commaSepLexemeArr) => {
     commaSepLexemeArr.unshift(ARITHMETIC_OPERATORS.PAREN_OPEN)
     commaSepLexemeArr.push(ARITHMETIC_OPERATORS.PAREN_CLOSE)
     const stacksStack = []; //stack of stacks
-    const parensStack = [[]] //stack of stacks - add bottom stack 
+    const parensArrs = [[]] //stack of stacks - add bottom stack 
     const precedenceMap = new Map();
     [...PRECEDENCE_GROUPS].reverse().forEach((group, level) => {
       for (const op of group) {
@@ -72,13 +72,13 @@ const parser = (commaSepLexemeArr) => {
         // add new stack
         stacksStack.unshift(new StacksStore());
         // add parens to P arr
-        parensStack[0].push(current);
+        parensArrs[0].push(current);
       // ) execute stack and remove it
       } else if (current === PAREN_CLOSE) {
         // add parens to P stack
-        parensStack[0].push(current);
+        parensArrs[0].push(current);
         // check opening brackets match existing
-        const { [PAREN_OPEN]: open,[PAREN_CLOSE]: close } = getParensCount(parensStack[0])
+        const { [PAREN_OPEN]: open,[PAREN_CLOSE]: close } = getParensCount(parensArrs[0])
         // check opening parens >= closing at this point
         if(open < close) {
           throw Error("Parens mismatch on closing braces")
@@ -129,23 +129,26 @@ const parser = (commaSepLexemeArr) => {
           }
           if(current === keywordsMap.IN){
             let j = i+1 //first IN parens
-            parensStack.push([])
-            while(!checkParensMatch(parensStack[1])){
+            parensArrs.push([])
+            while(!checkParensMatch(parensArrs[1])){
               let tempCurent = commaSepLexemeArr[j]
               if(tempCurent === ARITHMETIC_OPERATORS.PAREN_CLOSE || tempCurent === ARITHMETIC_OPERATORS.PAREN_OPEN){
-                parensStack[1].push(tempCurent)
+                parensArrs[1].push(tempCurent)
               }
               j++
             }
+            // remove temp parens arr
+            parensArrs.pop()
             // j is end of IN parens - we need all this
             const inArgs = commaSepLexemeArr.slice(i+2, j-1)
             const result = exectuteIN(stacksStack[0].tokenStack.shift(), inArgs, parser)
             stacksStack[0].tokenStack.unshift(result)
+            // jump ahead to the end of the IN
+            i = j - 1 
           } else {
             stacksStack[0].operatorStack.unshift(current)
 
-        }
-      
+        } 
         // hitting here it's a token
       } else {
         // prev is closing parens ex (2)3 - multiply
@@ -156,7 +159,7 @@ const parser = (commaSepLexemeArr) => {
         }
       }
     }
-    const { [PAREN_OPEN]: open, [PAREN_CLOSE]: close } = getParensCount(parensStack[0])
+    const { [PAREN_OPEN]: open, [PAREN_CLOSE]: close } = getParensCount(parensArrs[0])
     // parens stack must be empty
     if (open !== close)
       throw Error("Unmatched opening bracket at end");
@@ -179,8 +182,8 @@ const commaSepLexemeArr6 = "(((1+ (2* 3))))".match(OnSplitRegex)
 const commaSepLexemeArr8 = "10 - - - (2 - 3)".match(OnSplitRegex)
 const commaSepLexemeArr9 = "(2 + 2) - + - (2 + 2)".match(OnSplitRegex)
 const commaSepLexemeArr10 = "(1 = 2 OR (1 <> 2 ))AND 2!=3 OR (0<1 OR 1>1) AND 2<=4 AND 4>=5 AND NOT false BETWEEN 1 AND 10 AND 1 NOT IN(1,2, 3) AND 'hello' IS NOT NULL AND 1 IS NULL AND LOWER('a') NOT LIKE 'a b%' AND 'x' LIKE'x' AND POWER(2,2) == -4".match(OnSplitRegex)
-const commaSepLexemeArr11 = "2 * 2 IN(2,(4+4)*3, 8--7)".match(OnSplitRegex)
-const commaSepLexemeArr12 = "2 * 2 IN(2,(4+4)*3, (SELECT * FROM people)".match(OnSplitRegex)
+const commaSepLexemeArr11 = "2 * 2 NOT IN(2,(4+4)*3, 8--7)".match(OnSplitRegex)
+const commaSepLexemeArr12 = "2 * 2  IN(2,(4+4)*3, (SELECT * FROM people)".match(OnSplitRegex)
 
 // parser(testArr)
 parser(commaSepLexemeArr11);

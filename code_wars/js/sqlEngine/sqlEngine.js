@@ -13,6 +13,9 @@
 // wordAndParts word w dot operator
 // /\w+(?:\.\w+)*/
 
+// extractInParens - get all values from IN(1,2,3)
+// (?<=\bIN\s*\([^()]*)(?:\w+|[+\-*\/])(?=[^()]*\))
+
  // - any word if preceded by 'select' them 0+space word 0+space comma 0+space
   // any 0+space if followed by comma or 1+space 'from' no match after
 // SELECT -> FROM /(?<=\bselect\s+(?:\w+(?:\.\w+)*\s*,\s*)*)\w+(?:\.\w+)*(?=\s*,|\s+from\b)/gi
@@ -63,7 +66,7 @@ const BOOLEANS = {
 }
 const COMMANDS = ["SELECT", "FROM", "JOIN", "WHERE"]
 var commandsMap = Object.fromEntries(COMMANDS.map(v => [v, v]));
-const KEYWORDS = ["AND", "OR", "NOT", "BETWEEN", "IS NOT NULL", "NULL", "LIKE", "NOT LIKE", "POWER", "ON"]
+const KEYWORDS = ["AND", "OR", "NOT", "BETWEEN", "IS NOT NULL", "NULL", "LIKE", "NOT LIKE", "POWER", "ON", "IN", "IS"]
 var keywordsMap = Object.fromEntries(KEYWORDS.map(v => [v, v]));
 const keywordBoundaries = [
   commandsMap.JOIN, commandsMap.WHERE
@@ -74,6 +77,8 @@ const wordAndParts = /\w+(?:\.\w+)*/.source
 const nonTokenOrSpace = /(?!\s)\W/.source
 // get all word tokens except excluded
 const validTokensOnlyRegex = new RegExp(String.raw`(\b(?!(?:${KEYWORDS.join('|')}))\b)\w+(?:\.\w+)*`, 'gi')
+// IN get all comma-sep values inside IN(1,2,3)
+const extractInParens = new RegExp(String.raw`(?<=\b${keywordsMap.IN}\s*\([^()]*)(?:\w+|[${ARITHMETIC_OPERATORS.ADD}${ARITHMETIC_OPERATORS.MUTLI}${ARITHMETIC_OPERATORS.DIVIDE}${ARITHMETIC_OPERATORS.SUBRACT}])(?=[^()]*\))`, 'gi')
 // SElECT -> FROM args -  comma sep wordAndParts list, if preceded by 'select'
 const selectFromRegex = new RegExp(String.raw`(?<=\b${commandsMap.SELECT}\s+(?:${wordAndParts}\s*,\s*)*)${wordAndParts}(?=\s*,|\s+${commandsMap.SELECT}\b)`, 'gi')
 // FROM -> JOIN args - comma sep wordAndParts list, if preceded by 'from'
@@ -98,7 +103,7 @@ const onAsStrArgsRegex = new RegExp(
 // takes the args for a single ON and splits it
 const OnSplitRegex = new RegExp(String.raw`${wordAndParts}|(=|>=|<=|<>|>|<|!=|%|\)|\(|\*|\/|\+|\-|\'.*?\'|\,)`, 'gi')
 
-function SQLEngine(database) {
+function SQLEngine(database, parser) {
   this.execute = function (query) {
     const selectArgs = query?.match(selectFromRegex)
     console.log('select', selectArgs)
@@ -145,16 +150,9 @@ const movieDatabase = {
     { movieID: 5, actorID: 2 },
   ],
 }
-const engine = new SQLEngine(movieDatabase)
-// const test0 = engine.execute('SELECT avatar FROM movie')
-// const test1 = engine.execute('SELECT avatar, goodmorningVietnam FROM movie')
-// const test2 = engine.execute(
-//   'SELECT Orders.OrderID, people, Customers.CustomerName, Orders.OrderDate FROM Orders, People.id JOIN Customers ON Orders.CustomerID=Customers.CustomerID JOIN Customers ON Orders.CustomerID=Customers.CustomerID',
-// )
-// const test3 = engine.execute(
-// "SELECT Orders.OrderID, people, Customers.CustomerName, Orders.OrderDate FROM Orders, People.id JOIN Customers ON (a.id = b.id OR (a.x<>b.x))AND c.y!=3 AND (c.a<1 OR c.b>2) AND c.c<=4 AND c.d>=5 AND NOT c.e BETWEEN 1 AND 10 AND c.f NOT IN(1,2, 3) AND c.g IS NOT NULL AND c.h IS NULL AND LOWER(c.i) NOT LIKE 'a b%' AND c.j LIKE'x' AND POWER(2,2) == -4 JOIN people ON people.stars WHERE 1=1")
-
 module.exports = {
+  SQLEngine,
+  movieDatabase,
   nonTokenOrSpace,
   ARITHMETIC_OPERATORS,
   COMPARISON_OPERATORS,
@@ -172,5 +170,6 @@ module.exports = {
   onAsStrArgsRegex,
   OnSplitRegex,
   wordAndParts,
-  BOOLEANS
+  BOOLEANS,
+  extractInParens
 }

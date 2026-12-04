@@ -1,4 +1,4 @@
-const { parser } = require('./sqlEngine.utils')
+const { parser } = require('./sqlEngine.parser')
 const { OnSplitRegex } = require('./sqlEngine')
 const assert = require('assert').strict
 
@@ -101,3 +101,9 @@ assert.strictEqual(parser(testArr34), true, 'test34 should equal true')
 assert.strictEqual(parser(testArr35), true, 'test35 should equal true')
 assert.strictEqual(parser(testArr36), true, 'test36 should equal true')
 assert.strictEqual(parser(testArr39), 8, 'testArr39 should equal 8')
+
+const testArr40 = "2 * 2 NOT IN(2,(4+4)*3, 8--7)".match(OnSplitRegex)
+const testArr41 = "2 * 2 IN(2,(4+4)*3, 8--7)".match(OnSplitRegex)
+
+assert.strictEqual(parser(testArr40), true, 'testArr40 should equal true')
+assert.strictEqual(parser(testArr41), false, 'testArr41 should equal false')
