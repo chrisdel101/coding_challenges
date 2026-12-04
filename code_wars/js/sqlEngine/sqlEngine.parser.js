@@ -1,0 +1,190 @@
+const { ARITHMETIC_OPERATORS, COMMANDS, commandsMap, KEYWORDS, keywordsMap, keywordBoundaries, validTokensOnlyRegex, selectFromRegex, fromJoinRegex, joinOnRegex, onAsStrArgsRegex, nonTokenOrSpace, COMPARISON_OPERATORS, LOGICAL_OPERATORS, wordAndParts, OnSplitRegex, BOOLEANS, extractInParens } = require('./sqlEngine.js')
+const { PAREN_CLOSE, PAREN_OPEN, MODULO, MUTLI, DIVIDE, ADD, SUBRACT } = ARITHMETIC_OPERATORS
+const { StacksStore, exectuteIN, executeNOT, executeAND, executeOR, executeAdd, executeSubtract, executeMultiply, executeDivide, executeModulo, executeLessThanEqualTo, executeLessThan, executeGreaterThanEqualTo, executeGreaterThan, executeEqualTo, executeInequalTo, computeInputStacks, isCurrentOperatorLower, computeAllOperatorPrecedence, getParensCount, checkParensMatch } = require('./sqlEngine.utils.js')
+
+const PRECEDENCE_GROUPS = [
+  [ARITHMETIC_OPERATORS.MUTLI, ARITHMETIC_OPERATORS.DIVIDE, ARITHMETIC_OPERATORS.MODULO],
+  [ARITHMETIC_OPERATORS.ADD, ARITHMETIC_OPERATORS.SUBRACT],
+  [...Object.values(COMPARISON_OPERATORS),keywordsMap.IN, keywordsMap.BETWEEN,keywordsMap.LIKE, keywordsMap.IS],
+  ...Object.values(LOGICAL_OPERATORS).map(op => [op])
+
+];
+const comparisonExecutionMap = {
+  [COMPARISON_OPERATORS.GREATER_EQUAL]: executeGreaterThanEqualTo,
+  [COMPARISON_OPERATORS.GREATER]: executeGreaterThan,
+  [COMPARISON_OPERATORS.LESS_EQUAL]: executeLessThanEqualTo,
+  [COMPARISON_OPERATORS.LESS]: executeLessThan,
+  [COMPARISON_OPERATORS.EQUAL]: executeEqualTo,
+  [COMPARISON_OPERATORS.BANG_INEQUAL]: executeInequalTo,
+  [COMPARISON_OPERATORS.INEQUAL]: executeInequalTo,
+}
+const arithmeticExecutionMap = {
+  [ARITHMETIC_OPERATORS.ADD]: executeAdd,
+  [ARITHMETIC_OPERATORS.DIVIDE]: executeDivide,
+  [ARITHMETIC_OPERATORS.MUTLI]: executeMultiply,
+  [ARITHMETIC_OPERATORS.MODULO]: executeModulo,
+  [ARITHMETIC_OPERATORS.SUBRACT]: executeSubtract
+}
+const logicalExecutionMap = {
+  [LOGICAL_OPERATORS.AND]: executeAND,
+  [LOGICAL_OPERATORS.OR]: executeOR,
+  [LOGICAL_OPERATORS.NOT]: executeNOT,
+}
+const allOperatorsExecutionMap = {
+  ...comparisonExecutionMap,
+  ...arithmeticExecutionMap,
+  ...logicalExecutionMap
+}
+
+
+// [NOT] x IS [NOT] y
+// [NOT] x [NOT] IN (list)
+// [NOT] x [NOT] BETWEEN a AND b
+// [NOT] x [NOT] LIKE pattern 
+// [NOT] x NOT NULL
+const parser = (commaSepLexemeArr) => {
+  try {
+    if(!commaSepLexemeArr) return
+    // manually wrap with parens - handles final calculation on last parens
+    commaSepLexemeArr.unshift(ARITHMETIC_OPERATORS.PAREN_OPEN)
+    commaSepLexemeArr.push(ARITHMETIC_OPERATORS.PAREN_CLOSE)
+    const stacksStack = []; //stack of stacks
+    const parensStack = [[]] //stack of stacks - add bottom stack 
+    const precedenceMap = new Map();
+    [...PRECEDENCE_GROUPS].reverse().forEach((group, level) => {
+      for (const op of group) {
+        precedenceMap.set(op, level);
+      }
+    });
+    let result
+    for (let i = 0; i < commaSepLexemeArr.length; i++) {
+      if (!stacksStack) throw Error("Stacks cannot be empty");
+      const current = commaSepLexemeArr[i];
+      const next = commaSepLexemeArr[i+1];
+      const previous = commaSepLexemeArr[i-1];
+      // 3 cases: nested (()), (condition), IN(1,2,3)
+      if (current === PAREN_OPEN) {
+        // MULTIPLY  - prev is token '10(..' or parens_close '..)(..'
+        if(previous && previous.match(validTokensOnlyRegex) || previous === PAREN_CLOSE){ 
+          // add multiply to parent stack - vals not recomputed
+          stacksStack[0].operatorStack.unshift(ARITHMETIC_OPERATORS.MUTLI)
+        } 
+        // add new stack
+        stacksStack.unshift(new StacksStore());
+        // add parens to P arr
+        parensStack[0].push(current);
+      // ) execute stack and remove it
+      } else if (current === PAREN_CLOSE) {
+        // add parens to P stack
+        parensStack[0].push(current);
+        // check opening brackets match existing
+        const { [PAREN_OPEN]: open,[PAREN_CLOSE]: close } = getParensCount(parensStack[0])
+        // check opening parens >= closing at this point
+        if(open < close) {
+          throw Error("Parens mismatch on closing braces")
+        } 
+        result = computeInputStacks(stacksStack[0].tokenStack, stacksStack[0].operatorStack, allOperatorsExecutionMap);
+        // remove current stack
+        stacksStack?.shift()
+        // if(!stacksStack[0]) throw Error("stack is misssing")
+        if(stacksStack[0]){
+          // recompute stack val
+        stacksStack[0].tokenStack.unshift(result)
+        // push result to prev stack
+        }
+
+      } else if ([ARITHMETIC_OPERATORS.DIVIDE, ARITHMETIC_OPERATORS.MUTLI, ARITHMETIC_OPERATORS.MODULO].includes(current)) {
+        //  check previous is not a symbol (<=, =, etc), expect parens ')' - then error
+          if(previous && previous !== ARITHMETIC_OPERATORS.PAREN_CLOSE && previous.match(nonTokenOrSpace) || [...KEYWORDS, ...COMMANDS].includes(previous)) {
+            throw Error(`Operator error. Cannot execute ${current}following ${previous} symbol`)
+          }
+         
+          if(isCurrentOperatorLower(current, stacksStack[0].operatorStack[0], precedenceMap)) {
+            computeAllOperatorPrecedence(current, stacksStack[0].tokenStack, stacksStack[0].operatorStack, precedenceMap, allOperatorsExecutionMap)
+          }
+          // add to stack
+          stacksStack[0].operatorStack.unshift(current)
+          // if it's + or -
+        } else if([ARITHMETIC_OPERATORS.ADD, ARITHMETIC_OPERATORS.SUBRACT].includes(current)) {
+          // if prev is ) or valid token add + to stack
+          if(previous === PAREN_CLOSE || previous.match(validTokensOnlyRegex)){
+            computeAllOperatorPrecedence(current, stacksStack[0].tokenStack, stacksStack[0].operatorStack, precedenceMap,allOperatorsExecutionMap)
+            stacksStack[0].operatorStack.unshift(ADD)
+          }
+          // every minus is -1 * whatever comes next
+          if(current === SUBRACT){
+            stacksStack[0].tokenStack.unshift(-1)
+            stacksStack[0].operatorStack.unshift(MUTLI)
+          }
+      } else if(Object.values(COMPARISON_OPERATORS).includes(current)){
+        // if current op is located execute the prev operator
+        if(isCurrentOperatorLower(current, stacksStack[0].operatorStack[0], precedenceMap)) {
+          computeAllOperatorPrecedence(current, stacksStack[0].tokenStack, stacksStack[0].operatorStack, precedenceMap, allOperatorsExecutionMap)
+        }
+        stacksStack[0].operatorStack.unshift(current)
+      } else if(LOGICAL_OPERATORS[current] || keywordsMap[current]){
+          if (previous === PAREN_CLOSE ||previous.match(validTokensOnlyRegex)) {
+            computeAllOperatorPrecedence(current, stacksStack[0].tokenStack, stacksStack[0].operatorStack, precedenceMap, allOperatorsExecutionMap)
+            
+          }
+          if(current === keywordsMap.IN){
+            let j = i+1 //first IN parens
+            parensStack.push([])
+            while(!checkParensMatch(parensStack[1])){
+              let tempCurent = commaSepLexemeArr[j]
+              if(tempCurent === ARITHMETIC_OPERATORS.PAREN_CLOSE || tempCurent === ARITHMETIC_OPERATORS.PAREN_OPEN){
+                parensStack[1].push(tempCurent)
+              }
+              j++
+            }
+            // j is end of IN parens - we need all this
+            const inArgs = commaSepLexemeArr.slice(i+2, j-1)
+            const result = exectuteIN(stacksStack[0].tokenStack.shift(), inArgs, parser)
+            stacksStack[0].tokenStack.unshift(result)
+          } else {
+            stacksStack[0].operatorStack.unshift(current)
+
+        }
+      
+        // hitting here it's a token
+      } else {
+        // prev is closing parens ex (2)3 - multiply
+        if(previous === PAREN_CLOSE){
+          stacksStack[0].operatorStack.unshift(ARITHMETIC_OPERATORS.MUTLI)
+        } else {
+          stacksStack[0].tokenStack.unshift(current)
+        }
+      }
+    }
+    const { [PAREN_OPEN]: open, [PAREN_CLOSE]: close } = getParensCount(parensStack[0])
+    // parens stack must be empty
+    if (open !== close)
+      throw Error("Unmatched opening bracket at end");
+    return result
+  } catch (e) {
+    console.error("Catch", e);
+  }
+};
+
+const commaSepLexemeArr =
+  "(a.id = b.id OR (a.x<>b.x) OR (a.y + 2 <= POWER(2,2)))".match(OnSplitRegex);
+const commaSepLexemeArr1 =
+  "(a.id = b.id OR (a.x<>b.x) OR (a.y + 2 <= POWER(2,2)))".match(OnSplitRegex);
+const commaSepLexemeArr2 = "NOT (-2 * 2 * (6 + 4) / 2)".match(OnSplitRegex);
+const commaSepLexemeArr3 = "3 (-2 * 2 != (6 + 4) / 2) OR NOT FALSE".match(OnSplitRegex);
+const commaSepLexemeArr4 = "NOT (-2 >= 3) OR NOT false".match(OnSplitRegex);
+const commaSepLexemeArr5 = "NOT 1<=2 OR (0<1 OR 3>2)".match(OnSplitRegex);
+// const commaSepLexemeArr7 = "NOT true AND true".match(OnSplitRegex);
+const commaSepLexemeArr6 = "(((1+ (2* 3))))".match(OnSplitRegex)
+const commaSepLexemeArr8 = "10 - - - (2 - 3)".match(OnSplitRegex)
+const commaSepLexemeArr9 = "(2 + 2) - + - (2 + 2)".match(OnSplitRegex)
+const commaSepLexemeArr10 = "(1 = 2 OR (1 <> 2 ))AND 2!=3 OR (0<1 OR 1>1) AND 2<=4 AND 4>=5 AND NOT false BETWEEN 1 AND 10 AND 1 NOT IN(1,2, 3) AND 'hello' IS NOT NULL AND 1 IS NULL AND LOWER('a') NOT LIKE 'a b%' AND 'x' LIKE'x' AND POWER(2,2) == -4".match(OnSplitRegex)
+const commaSepLexemeArr11 = "2 * 2 IN(2,(4+4)*3, 8--7)".match(OnSplitRegex)
+const commaSepLexemeArr12 = "2 * 2 IN(2,(4+4)*3, (SELECT * FROM people)".match(OnSplitRegex)
+
+// parser(testArr)
+parser(commaSepLexemeArr11);
+
+module.exports = { parser };
+
+
