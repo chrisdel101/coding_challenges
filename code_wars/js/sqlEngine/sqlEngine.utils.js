@@ -8,26 +8,28 @@ class StacksStore {
     this.operatorStack = [];
   }
 }   
+// argsList is sed'd args that are split by literal inline comma
 const exectuteIN = (val, argsList, parser) => {
     // split into string arguments by inline commas
     const splitArgs = argsList.join(' ')
     .split(' , ')
-    const parsedResults = splitArgs.map(arg => parser(arg.match(OnSplitRegex)))
+    // split into parsable strs and run
+    const parsedResults = splitArgs.map(arg => {
+        return parser(arg.match(OnSplitRegex))
+    })
     // 2 IN(1, 2) is 2 = 1 or 2 = 2 or..
     // check if val = any results
-    return parsedResults.some(result => executeEqualTo(val, ))
-    
+    return parsedResults.some(result => executeEqualTo(val, result))  
 }
-
 // NOT is applied to the right - takes a condition or boolean
 const executeNOT = (a) => {
-  if(typeof a !== 'boolean' && BOOLEANS[a?.toUpperCase()] === undefined) throw Error('executeNOT: notCondition is not correct bool')
-  a = typeof a === 'boolean' ? a :  BOOLEANS[a.toUpperCase()]
+  if(typeof a !== 'boolean' && BOOLEANS[a?.toUpperCase?.()] === undefined) throw Error('executeNOT: notCondition is not correct bool')
+  a = typeof a === 'boolean' ? a :  BOOLEANS[a?.toUpperCase?.()]
   return !(a)
 }
 // takes AND two stack values to compare
 const executeAND = (a, b) => {
-  if(![a,b].every(val => typeof val === 'boolean' ||  BOOLEANS[val?.toUpperCase()] !== undefined)) throw Error('executeAND: bool input is not correct')
+  if(![a,b].every(val => typeof val === 'boolean' ||  BOOLEANS[val?.toUpperCase?.()] !== undefined)) throw Error('executeAND: bool input is not correct')
   // handle bools or strs
   a = typeof a === 'boolean' ? a :  BOOLEANS[a.toUpperCase()]
   b = typeof b === 'boolean' ? b :  BOOLEANS[b.toUpperCase()]
@@ -35,11 +37,18 @@ const executeAND = (a, b) => {
 }
 // takes OR two stack values to compare
 const executeOR = (a, b) => {
-  if(![a,b].every(val => typeof val === 'boolean' ||  BOOLEANS[val?.toUpperCase()] !== undefined)) throw Error('executeOR: bool input is not correct')
+  if(![a,b].every(val => typeof val === 'boolean' ||  BOOLEANS[val?.toUpperCase?.()] !== undefined)) throw Error('executeOR: bool input is not correct')
      // handle bools or strs
   a = typeof a === 'boolean' ? a :  BOOLEANS[a.toUpperCase()]
   b = typeof b === 'boolean' ? b :  BOOLEANS[b.toUpperCase()]
   return a || b
+}
+// exprArrs is arr or arrs - each arr is expression to parse  - only handles numbers
+const exectuteBETWEEN = (val, exprArrs, parser) => {
+    // split into parsable strs and run
+    const [low, high] = exprArrs.map(exprArr => parser(exprArr))
+    // get the value is between low and high
+    return executeAND(executeGreaterThanEqualTo(val, low), executeLessThanEqualTo(val, high))
 }
 const executeAdd = (a, b) => {
   return Number(a) + Number(b)
@@ -95,11 +104,10 @@ const isCurrentOperatorLower = (currentOperator, prevOperator, precedenceMap) =>
   const currentValue = precedenceMap.get(currentOperator)
   const prevValue = precedenceMap.get(prevOperator)
   return currentValue <= prevValue ? true : false 
-};
+}
 // run only after GE prev operator is true- takes stacks by reference 
 const computeAllOperatorPrecedence = (currentOperator, tokenStack, operatorStack, precedenceMap, allOperatorsExecutionMap) => {
     while(isCurrentOperatorLower(currentOperator, operatorStack[0], precedenceMap)) {
-      // filter out any undefined - if single bool only
       const operatorValues = [operatorStack.shift()]
       const result = computeInputStacks(tokenStack, operatorValues, allOperatorsExecutionMap)
       tokenStack.unshift(result)
@@ -145,6 +153,7 @@ module.exports = {
   isCurrentOperatorLower,
   computeAllOperatorPrecedence,
   getParensCount,
-  checkParensMatch
+  checkParensMatch,
+  exectuteBETWEEN
 }
 

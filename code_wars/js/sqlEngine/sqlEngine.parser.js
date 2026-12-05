@@ -1,12 +1,12 @@
 const { ARITHMETIC_OPERATORS, COMMANDS, commandsMap, KEYWORDS, keywordsMap, keywordBoundaries, validTokensOnlyRegex, selectFromRegex, fromJoinRegex, joinOnRegex, onAsStrArgsRegex, nonTokenOrSpace, COMPARISON_OPERATORS, LOGICAL_OPERATORS, wordAndParts, OnSplitRegex, BOOLEANS, extractInParens } = require('./sqlEngine.js')
 const { PAREN_CLOSE, PAREN_OPEN, MODULO, MUTLI, DIVIDE, ADD, SUBRACT } = ARITHMETIC_OPERATORS
-const { StacksStore, exectuteIN, executeNOT, executeAND, executeOR, executeAdd, executeSubtract, executeMultiply, executeDivide, executeModulo, executeLessThanEqualTo, executeLessThan, executeGreaterThanEqualTo, executeGreaterThan, executeEqualTo, executeInequalTo, computeInputStacks, isCurrentOperatorLower, computeAllOperatorPrecedence, getParensCount, checkParensMatch } = require('./sqlEngine.utils.js')
+const { StacksStore, exectuteIN, exectuteBETWEEN, executeNOT, executeAND, executeOR, executeAdd, executeSubtract, executeMultiply, executeDivide, executeModulo, executeLessThanEqualTo, executeLessThan, executeGreaterThanEqualTo, executeGreaterThan, executeEqualTo, executeInequalTo, computeInputStacks, isCurrentOperatorLower, computeAllOperatorPrecedence, getParensCount, checkParensMatch } = require('./sqlEngine.utils.js')
 
 const PRECEDENCE_GROUPS = [
   [ARITHMETIC_OPERATORS.MUTLI, ARITHMETIC_OPERATORS.DIVIDE, ARITHMETIC_OPERATORS.MODULO],
-  [ARITHMETIC_OPERATORS.ADD, ARITHMETIC_OPERATORS.SUBRACT],
-  [...Object.values(COMPARISON_OPERATORS),keywordsMap.IN, keywordsMap.BETWEEN,keywordsMap.LIKE, keywordsMap.IS],
-  ...Object.values(LOGICAL_OPERATORS).map(op => [op])
+  [ARITHMETIC_OPERATORS.ADD, ARITHMETIC_OPERATORS.SUBRACT], //1
+  [...Object.values(COMPARISON_OPERATORS),keywordsMap.IN, keywordsMap.BETWEEN,keywordsMap.LIKE, keywordsMap.IS], //2
+  ...Object.values(LOGICAL_OPERATORS).map(op => [op]) //3
 
 ];
 const comparisonExecutionMap = {
@@ -129,27 +129,63 @@ const parser = (commaSepLexemeArr) => {
           }
           if(current === keywordsMap.IN){
             let j = i+1 //first IN parens
-            parensArrs.push([])
-            while(!checkParensMatch(parensArrs[1])){
+            const tempParensArr = []
+            while(!checkParensMatch(tempParensArr)){
               let tempCurent = commaSepLexemeArr[j]
               if(tempCurent === ARITHMETIC_OPERATORS.PAREN_CLOSE || tempCurent === ARITHMETIC_OPERATORS.PAREN_OPEN){
-                parensArrs[1].push(tempCurent)
+                tempParensArr.push(tempCurent)
               }
               j++
             }
-            // remove temp parens arr
-            parensArrs.pop()
             // j is end of IN parens - we need all this
             const inArgs = commaSepLexemeArr.slice(i+2, j-1)
             const result = exectuteIN(stacksStack[0].tokenStack.shift(), inArgs, parser)
             stacksStack[0].tokenStack.unshift(result)
             // jump ahead to the end of the IN
             i = j - 1 
+          } else if(current === keywordsMap.BETWEEN){
+            let j = i+1 //first after BETWEEN
+            let tempParensArr = []
+            // find next operator LE current BETWEEN
+            const tempOpertatorStack = []
+            const lhs = []
+            const rhs = []
+            const condition = () => {
+              return commaSepLexemeArr[j]!== undefined && !isCurrentOperatorLower(commaSepLexemeArr[j], current, precedenceMap) && 
+              // add extra ( to start - will break on any wrong ended )
+              !checkParensMatch([PAREN_OPEN, ...tempParensArr, commaSepLexemeArr[j]]) || tempOpertatorStack[0] !== LOGICAL_OPERATORS.AND 
+            }
+            
+            while(condition())
+            {
+              // store AND operator
+              let current = commaSepLexemeArr[j]
+              if(current === ARITHMETIC_OPERATORS.PAREN_CLOSE || current === ARITHMETIC_OPERATORS.PAREN_OPEN){
+                tempParensArr.push(current)
+              }
+              // temp tempParensArr when AND is hit
+              current === LOGICAL_OPERATORS.AND && tempOpertatorStack.push(current) && (tempParensArr = [])
+              // push to rhs after AND
+              if(current !== LOGICAL_OPERATORS.AND && tempOpertatorStack[0] === LOGICAL_OPERATORS.AND){
+                rhs.push(current)
+                // lhs before AND``
+              } else if(current !== LOGICAL_OPERATORS.AND && tempOpertatorStack[0] !== LOGICAL_OPERATORS.AND) {
+                lhs.push(current)
+              }
+              j++
+            }
+            // expression for a AND b
+            const btwExpressionArr = commaSepLexemeArr.slice(i+1,j)
+           
+            const result = exectuteBETWEEN(stacksStack[0].tokenStack.shift(),[lhs, rhs], parser)
+            stacksStack[0].tokenStack.unshift(result)
+            // move cursor past between
+            i = j - 1 
           } else {
             stacksStack[0].operatorStack.unshift(current)
 
         } 
-        // hitting here it's a token
+      // hitting here it's a token
       } else {
         // prev is closing parens ex (2)3 - multiply
         if(previous === PAREN_CLOSE){
@@ -181,12 +217,14 @@ const commaSepLexemeArr5 = "NOT 1<=2 OR (0<1 OR 3>2)".match(OnSplitRegex);
 const commaSepLexemeArr6 = "(((1+ (2* 3))))".match(OnSplitRegex)
 const commaSepLexemeArr8 = "10 - - - (2 - 3)".match(OnSplitRegex)
 const commaSepLexemeArr9 = "(2 + 2) - + - (2 + 2)".match(OnSplitRegex)
-const commaSepLexemeArr10 = "(1 = 2 OR (1 <> 2 ))AND 2!=3 OR (0<1 OR 1>1) AND 2<=4 AND 4>=5 AND NOT false BETWEEN 1 AND 10 AND 1 NOT IN(1,2, 3) AND 'hello' IS NOT NULL AND 1 IS NULL AND LOWER('a') NOT LIKE 'a b%' AND 'x' LIKE'x' AND POWER(2,2) == -4".match(OnSplitRegex)
+const commaSepLexemeArr10 = "(1 = 2 OR (1 <> 2 ))AND 2!=3 OR (0<1 OR   1>1) AND 2<=4 AND 4>=5 AND NOT false BETWEEN 1 AND 10 AND 1 NOT IN(1,2, 3) AND 'hello' IS NOT NULL AND 1 IS NULL AND LOWER('a') NOT LIKE 'a b%' AND 'x' LIKE'x' AND POWER(2,2) == -4".match(OnSplitRegex)
 const commaSepLexemeArr11 = "2 * 2 NOT IN(2,(4+4)*3, 8--7)".match(OnSplitRegex)
-const commaSepLexemeArr12 = "2 * 2  IN(2,(4+4)*3, (SELECT * FROM people)".match(OnSplitRegex)
+const commaSepLexemeArr12 = "2 * 2 BETWEEN (2 + 2) AND (4 * 2) OR 1=2".match(OnSplitRegex)
+const commaSepLexemeArr13 = "2 * 2 BETWEEN (2 + 2) AND (4 * 2)".match(OnSplitRegex)
+const commaSepLexemeArr14 = "NOT 1<=2 OR (0<1 OR 3>2)".match(OnSplitRegex)
+const commaSepLexemeArr15 = "5 BETWEEN 1 AND 10".match(OnSplitRegex)
 
-// parser(testArr)
-parser(commaSepLexemeArr11);
+parser(commaSepLexemeArr15);
 
 module.exports = { parser };
 

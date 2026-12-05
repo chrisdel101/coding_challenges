@@ -66,8 +66,8 @@ const BOOLEANS = {
 }
 const COMMANDS = ["SELECT", "FROM", "JOIN", "WHERE"]
 var commandsMap = Object.fromEntries(COMMANDS.map(v => [v, v]));
-const KEYWORDS = ["AND", "OR", "NOT", "BETWEEN", "IS NOT NULL", "NULL", "LIKE", "NOT LIKE", "POWER", "ON", "IN", "IS"]
-var keywordsMap = Object.fromEntries(KEYWORDS.map(v => [v, v]));
+const KEYWORDS = ["BETWEEN", "IS NOT NULL", "NULL", "LIKE", "NOT LIKE", "POWER", "ON", "IN", "IS"]
+var keywordsMap = Object.fromEntries(KEYWORDS.map(v => [v, v]));    
 const keywordBoundaries = [
   commandsMap.JOIN, commandsMap.WHERE
 ]
@@ -76,7 +76,7 @@ const wordAndParts = /\w+(?:\.\w+)*/.source
 // all non-words, non-spaces
 const nonTokenOrSpace = /(?!\s)\W/.source
 // get all word tokens except excluded
-const validTokensOnlyRegex = new RegExp(String.raw`(\b(?!(?:${KEYWORDS.join('|')}))\b)\w+(?:\.\w+)*`, 'gi')
+const validTokensOnlyRegex = new RegExp(String.raw`(\b(?!(?:${[...KEYWORDS, ...Object.values(LOGICAL_OPERATORS)].join('|')}))\b)\w+(?:\.\w+)*`, 'gi')
 // IN get all comma-sep values inside IN(1,2,3)
 const extractInParens = new RegExp(String.raw`(?<=\b${keywordsMap.IN}\s*\([^()]*)(?:\w+|[${ARITHMETIC_OPERATORS.ADD}${ARITHMETIC_OPERATORS.MUTLI}${ARITHMETIC_OPERATORS.DIVIDE}${ARITHMETIC_OPERATORS.SUBRACT}])(?=[^()]*\))`, 'gi')
 // SElECT -> FROM args -  comma sep wordAndParts list, if preceded by 'select'
