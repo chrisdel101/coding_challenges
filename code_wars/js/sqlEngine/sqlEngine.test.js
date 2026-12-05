@@ -1,5 +1,5 @@
 const { parser } = require('./sqlEngine.parser')
-const { OnSplitRegex } = require('./sqlEngine')
+const { OnSplitRegex } = require('./sqlEngine.utils')
 const assert = require('assert').strict
 
 
