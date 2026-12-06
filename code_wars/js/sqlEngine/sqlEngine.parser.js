@@ -1,4 +1,4 @@
-const { ARITHMETIC_OPERATORS, COMMANDS, commandsMap, KEYWORDS, keywordsMap, keywordBoundaries, validTokensOnlyRegex, selectFromRegex, fromJoinRegex, joinOnRegex, onAsStrArgsRegex, nonTokenOrSpace, COMPARISON_OPERATORS, LOGICAL_OPERATORS, wordAndParts, OnSplitRegex, BOOLEANS, extractInParens } = require('./sqlEngine.utils.js')
+const { ARITHMETIC_OPERATORS, COMMANDS, commandsMap, KEYWORDS, keywordsMap, keywordBoundaries, validTokensOnlyRegex, selectFromRegex, fromJoinRegex, joinOnRegex, onAsStrArgsRegex, nonTokenOrSpace, COMPARISON_OPERATORS, LOGICAL_OPERATORS, OnSplitRegex, BOOLEANS, extractInParens } = require('./sqlEngine.utils.js')
 const { PAREN_CLOSE, PAREN_OPEN, MODULO, MUTLI, DIVIDE, ADD, SUBRACT } = ARITHMETIC_OPERATORS
 const { StacksStore, exectuteIN, exectuteBETWEEN, executeNOT, executeAND, executeOR, executeAdd, executeSubtract, executeMultiply, executeDivide, executeModulo, executeLessThanEqualTo, executeLessThan, executeGreaterThanEqualTo, executeGreaterThan, executeEqualTo, executeInequalTo, computeInputStacks, isCurrentOperatorLower, computeAllOperatorPrecedence, getParensCount, checkParensMatch } = require('./sqlEngine.utils.js')
 
@@ -223,8 +223,9 @@ const commaSepLexemeArr12 = "2 * 2 BETWEEN (2 + 2) AND (4 * 2) OR 1=2".match(OnS
 const commaSepLexemeArr13 = "2 * 2 BETWEEN (2 + 2) AND (4 * 2)".match(OnSplitRegex)
 const commaSepLexemeArr14 = "NOT 1<=2 OR (0<1 OR 3>2)".match(OnSplitRegex)
 const commaSepLexemeArr15 = "5 BETWEEN 1 AND 10".match(OnSplitRegex)
+const commaSepLexemeArr16 = "actor_to_movie.movieID = movie.id".match(OnSplitRegex)
 
-parser(commaSepLexemeArr15);
+parser(OnSplitRegex);
 
 module.exports = { parser };
 

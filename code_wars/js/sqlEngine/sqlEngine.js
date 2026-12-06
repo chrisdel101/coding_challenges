@@ -1,24 +1,64 @@
-const { selectFromRegex, fromJoinRegex, joinOnRegex, onAsStrArgsRegex, OnSplitRegex } = require('./sqlEngine.utils.js')
+const { selectFromRegex, fromJoinRegex, joinOnRegex, onAsStrArgsRegex, OnSplitRegex, whereTerminalRegex, wordWithParts } = require('./sqlEngine.utils.js')
 const { parser } = require('./sqlEngine.parser.js')
 
 function SQLEngine(database, parser) {
   this.execute = function (query) {
-    const selectArgs = query?.match(selectFromRegex)
-    console.log('select', selectArgs)
-    const fronArgs = query?.match(fromJoinRegex)
-    console.log('fronArgs', fronArgs)
-    const joinArgs = query?.match(joinOnRegex)
-    console.log('joinArgs', joinArgs)
-    // const onSepArgs = query.match(onSepArgsRegex)
-    // console.log('onSepArgs', onSepArgs)
-    const onStrArgs = query.match(onAsStrArgsRegex)
-    console.log('onStrArgs', onStrArgs)
-    // split each onArg into sep arr
-    const onSplitStrs = onStrArgs?.map(onFullStr => {
-      return onFullStr?.match(OnSplitRegex)
-    })
-    parser(onSplitStrs[0])
-    // console.log(onSplitStrs)
+    try {
+      const selectArgs = query?.match(selectFromRegex)
+      console.log('select', selectArgs)
+      // only sinlge from arg allowed 
+    const singleFromArg = query?.match(fromJoinRegex)?.[0]
+    const joinTableNameArgs = query?.match(joinOnRegex)
+    const selectAllTables = [...joinTableNameArgs, singleFromArg].reduce((acc, joinTable) => {
+        if(!database[joinTable]) throw Error(`table lookup error: ${joinTable}`)
+        acc[joinTable] ? acc[joinTable].push(database[joinTable]) : acc[joinTable] = [database[joinTable]]
+        return acc
+      }, {})
+      const joinOnStrArgs = query.match(onAsStrArgsRegex)
+      console.log('joinOnStrArgs', joinOnStrArgs)
+      // match each arg arr to the join table  
+      const onSplitStrsObj = joinOnStrArgs?.reduce((acc, onFullStr, i) => {
+        // split each onArg into sep arr 
+        const splitStr = onFullStr?.trim().match(OnSplitRegex)
+        // args should match by index
+        const matchingJoinTable = joinTableNameArgs[i]
+        if(!matchingJoinTable) throw Error(`join table index match error: ${i}`)
+        acc[matchingJoinTable] = splitStr
+        return acc
+      }, {})
+      const stripDotArgs = Object.entries(onSplitStrsObj).map(([joinTblName, joinArgsTemplateArr]) => {
+        const builtArrs = []
+        const arrToUse = () => builtArrs.length ? builtArrs : joinArgsTemplateArr
+        const queries = joinArgsTemplateArr.map((strPart, i) => {
+          if(wordWithParts.test(strPart)){
+            const [tblName, colName] = strPart.split(".")
+            const colQueryResults = Object.values(database[tblName]).map(col => col[colName])
+            colQueryResults.forEach((result,j) => {
+              const copyJoinArgs = [...arrToUse()]
+              // splice value into str
+              copyJoinArgs.splice(i, 1, result)
+              builtArrs.push(copyJoinArgs)
+              
+            })
+            return builtArrs
+          } else {
+            return strPart
+          }
+        })
+        console.log(queries)
+        return queries
+      })
+      const whereArgs = query.match(whereTerminalRegex)
+      // split each onArg into sep arr
+      const whereSplitStrs = whereArgs?.map(whereFullStr => {
+        return whereFullStr?.match(OnSplitRegex)
+      })
+      parser(whereSplitStrs[0])
+      parser(onSplitStrsObj[0])
+      // console.log(onSplitStrsObj)
+    } catch(e){
+      console.error("SQLEngine execute", e)
+    }
   }
 }
 const movieDatabase = {
@@ -48,7 +88,7 @@ const movieDatabase = {
     { movieID: 5, actorID: 2 },
   ],
 }
-new SQLEngine(movieDatabase, parser).execute("SELECT")
+new SQLEngine(movieDatabase, parser).execute(`SELECT movies.name, movie.id, directorID FROM movie JOIN actor_to_movie ON actor_to_movie.movieID = movie.id  JOIN director ON id = movie.directorID JOIN actor ON actor_to_movie.actorID <> actor.id AND actor.id = 1 WHERE movie.directorID = 1 AND 1=2`)
 
 module.exports = {
   SQLEngine,

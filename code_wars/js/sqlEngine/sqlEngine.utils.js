@@ -25,7 +25,8 @@
 // FROM -> JOIN /(?<=\bfrom\s+(?:\w+(?:\.\w+)*\s*,\s*)*)\w+(?:\.\w+)*(?=\s*,|\s+join\b|\s*$)/gi
 
 // JOIN -> ON
-// (?<=\join\s+(?:\w+(?:\.\w+)*\s*)*)\w+(?:\.\w+)*(?=\s*,|\s+on\b)
+// joinOnRegex - get wordAndParts followed by space btw join and ON 
+// (?<=\join\s+(?:\w+(?:\.\w+)*\s+)*)\w+(?:\.\w+)*(?=\s*,|\s+on\b)
 //
 // ON -> as full string JOIN|WHERE
 // (?<=\bon\s+((?!join\b)\S+\s+))((?!join\b)\S+|\s+)*
@@ -72,25 +73,32 @@ const keywordBoundaries = [
   commandsMap.JOIN, commandsMap.WHERE
 ]
 // word 0+ word parts like
-const wordAndParts = /\w+(?:\.\w+)*/.source
+const wordAndParts = /\w+(?:\.\w+)*/
+// word.word with dot match only
+const wordWithParts = /\w+(?:\.\w+)+/
+const wordAndPartsStr = wordAndParts.source
 // all non-words, non-spaces
-const nonTokenOrSpace = /(?!\s)\W/.source
+const nonTokenOrSpace = /(?!\s)\W/
 // get all word tokens except excluded
 const validTokensOnlyRegex = new RegExp(String.raw`(\b(?!(?:${[...KEYWORDS, ...Object.values(LOGICAL_OPERATORS)].join('|')}))\b)\w+(?:\.\w+)*`, 'gi')
 // IN get all comma-sep values inside IN(1,2,3)
 const extractInParens = new RegExp(String.raw`(?<=\b${keywordsMap.IN}\s*\([^()]*)(?:\w+|[${ARITHMETIC_OPERATORS.ADD}${ARITHMETIC_OPERATORS.MUTLI}${ARITHMETIC_OPERATORS.DIVIDE}${ARITHMETIC_OPERATORS.SUBRACT}])(?=[^()]*\))`, 'gi')
 // SElECT -> FROM args -  comma sep wordAndParts list, if preceded by 'select'
-const selectFromRegex = new RegExp(String.raw`(?<=\b${commandsMap.SELECT}\s+(?:${wordAndParts}\s*,\s*)*)${wordAndParts}(?=\s*,|\s+${commandsMap.SELECT}\b)`, 'gi')
-// FROM -> JOIN args - comma sep wordAndParts list, if preceded by 'from'
+const selectFromRegex = new RegExp(String.raw`(?<=\b${commandsMap.SELECT}\s+(?:${wordAndPartsStr}\s*,\s*)*)${wordAndPartsStr}(?=\s*,|\s+${commandsMap.FROM}\b)`, 'gi')
+// FROM -> JOIN args - comma sep wordAndPartsStr list, if preceded by 'from'
 const fromJoinRegex = new RegExp(
-  String.raw`(?<=\b${commandsMap.FROM}\s+(?:${wordAndParts}\s*,\s*)*)${wordAndParts}(?=\s*,|\s+${commandsMap.JOIN}\b|\s*$)`,
+  String.raw`(?<=\b${commandsMap.FROM}\s+(?:${wordAndPartsStr}\s*,\s*)*)${wordAndPartsStr}(?=\s*,|\s+${commandsMap.JOIN}\b|\s*$)`,
   'gi',
 )
 // JOIN -> ON
 const joinOnRegex = new RegExp(
-  String.raw`(?<=\b${commandsMap.JOIN}\s+(?:${wordAndParts}\s*)*)${wordAndParts}(?=\s*,|\s+${keywordsMap.ON}\b)`,
+  String.raw`(?<=\b${commandsMap.JOIN}\s+(?:${wordAndPartsStr}\s+)*)${wordAndPartsStr}(?=\s*,|\s+${keywordsMap.ON}\b)`,
   'gi',
 )
+// ON -> next JOIN/WHERE - each ON clause as one string, e.g. 'a.id = b.id '
+// lookbehind: 'ON' + whitespace, then 0+ space-sep tokens that aren't JOIN/WHERE (match starts inside an ON clause)
+// main: greedy run of non-JOIN/WHERE tokens or whitespace, so it eats the whole clause and stops before the next JOIN/WHERE
+// 'ON' itself is in the lookbehind, so it is not in the match; trailing space is kept
 const onAsStrArgsRegex = new RegExp(
   String.raw`(?<=\b${keywordsMap.ON}\s+(?:(?!(?:${keywordBoundaries.join('|')})\b)\S+\s+)*)(?:(?!(?:${keywordBoundaries.join('|')})\b)\S+|\s+)+`, 'gi'
 )
@@ -101,7 +109,10 @@ const onAsStrArgsRegex = new RegExp(
 //   String.raw`(?<=\b\s+(?:(?!join\b)\S+\s+)*)(?!join\b)\S+`, 'gi'
 // )
 // takes the args for a single ON and splits it
-const OnSplitRegex = new RegExp(String.raw`${wordAndParts}|(=|>=|<=|<>|>|<|!=|%|\)|\(|\*|\/|\+|\-|\'.*?\'|\,)`, 'gi')
+const OnSplitRegex = new RegExp(String.raw`${wordAndPartsStr}|(=|>=|<=|<>|>|<|!=|%|\)|\(|\*|\/|\+|\-|\'.*?\'|\,)`, 'gi')
+
+const whereTerminalRegex = new RegExp(String.raw`(?<=\b${commandsMap.WHERE}\s+).+?(?=\s*$)`, 'gi')
+
 const { PAREN_CLOSE, PAREN_OPEN } = ARITHMETIC_OPERATORS
 class StacksStore {
   tokenStack;
@@ -245,7 +256,7 @@ module.exports = {
   KEYWORDS,
   keywordsMap,
   keywordBoundaries,
-  wordAndParts,
+  wordWithParts,
   validTokensOnlyRegex,
   selectFromRegex,
   fromJoinRegex,
@@ -254,6 +265,7 @@ module.exports = {
   OnSplitRegex,
   BOOLEANS,
   extractInParens,
+  whereTerminalRegex,
   StacksStore,
   exectuteIN,
   executeNOT,
