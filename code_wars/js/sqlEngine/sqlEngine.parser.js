@@ -42,12 +42,13 @@ const allOperatorsExecutionMap = {
 // [NOT] x [NOT] BETWEEN a AND b
 // [NOT] x [NOT] LIKE pattern 
 // [NOT] x NOT NULL
-const parser = (commaSepLexemeArr) => {
+const parser = (commaSepArr) => {
   try {
-    if(!commaSepLexemeArr) return
+    if(!commaSepArr) return
+    let commaSepArrCopy = [...commaSepArr]
     // manually wrap with parens - handles final calculation on last parens
-    commaSepLexemeArr.unshift(ARITHMETIC_OPERATORS.PAREN_OPEN)
-    commaSepLexemeArr.push(ARITHMETIC_OPERATORS.PAREN_CLOSE)
+    commaSepArrCopy.unshift(ARITHMETIC_OPERATORS.PAREN_OPEN)
+    commaSepArrCopy.push(ARITHMETIC_OPERATORS.PAREN_CLOSE)
     const stacksStack = []; //stack of stacks
     const parensArrs = [[]] //stack of stacks - add bottom stack 
     const precedenceMap = new Map();
@@ -57,11 +58,11 @@ const parser = (commaSepLexemeArr) => {
       }
     });
     let result
-    for (let i = 0; i < commaSepLexemeArr.length; i++) {
+    for (let i = 0; i < commaSepArrCopy.length; i++) {
       if (!stacksStack) throw Error("Stacks cannot be empty");
-      const current = commaSepLexemeArr[i];
-      const next = commaSepLexemeArr[i+1];
-      const previous = commaSepLexemeArr[i-1];
+      const current = commaSepArrCopy[i];
+      const next = commaSepArrCopy[i+1];
+      const previous = commaSepArrCopy[i-1];
       // 3 cases: nested (()), (condition), IN(1,2,3)
       if (current === PAREN_OPEN) {
         // MULTIPLY  - prev is token '10(..' or parens_close '..)(..'
@@ -131,14 +132,14 @@ const parser = (commaSepLexemeArr) => {
             let j = i+1 //first IN parens
             const tempParensArr = []
             while(!checkParensMatch(tempParensArr)){
-              let tempCurent = commaSepLexemeArr[j]
+              let tempCurent = commaSepArrCopy[j]
               if(tempCurent === ARITHMETIC_OPERATORS.PAREN_CLOSE || tempCurent === ARITHMETIC_OPERATORS.PAREN_OPEN){
                 tempParensArr.push(tempCurent)
               }
               j++
             }
             // j is end of IN parens - we need all this
-            const inArgs = commaSepLexemeArr.slice(i+2, j-1)
+            const inArgs = commaSepArrCopy.slice(i+2, j-1)
             const result = exectuteIN(stacksStack[0].tokenStack.shift(), inArgs, parser)
             stacksStack[0].tokenStack.unshift(result)
             // jump ahead to the end of the IN
@@ -151,15 +152,15 @@ const parser = (commaSepLexemeArr) => {
             const lhs = []
             const rhs = []
             const condition = () => {
-              return commaSepLexemeArr[j]!== undefined && !isCurrentOperatorLower(commaSepLexemeArr[j], current, precedenceMap) && 
+              return commaSepArrCopy[j]!== undefined && !isCurrentOperatorLower(commaSepArrCopy[j], current, precedenceMap) && 
               // add extra ( to start - will break on any wrong ended )
-              !checkParensMatch([PAREN_OPEN, ...tempParensArr, commaSepLexemeArr[j]]) || tempOpertatorStack[0] !== LOGICAL_OPERATORS.AND 
+              !checkParensMatch([PAREN_OPEN, ...tempParensArr, commaSepArrCopy[j]]) || tempOpertatorStack[0] !== LOGICAL_OPERATORS.AND 
             }
             
             while(condition())
             {
               // store AND operator
-              let current = commaSepLexemeArr[j]
+              let current = commaSepArrCopy[j]
               if(current === ARITHMETIC_OPERATORS.PAREN_CLOSE || current === ARITHMETIC_OPERATORS.PAREN_OPEN){
                 tempParensArr.push(current)
               }
@@ -175,7 +176,7 @@ const parser = (commaSepLexemeArr) => {
               j++
             }
             // expression for a AND b
-            const btwExpressionArr = commaSepLexemeArr.slice(i+1,j)
+            const btwExpressionArr = commaSepArrCopy.slice(i+1,j)
            
             const result = exectuteBETWEEN(stacksStack[0].tokenStack.shift(),[lhs, rhs], parser)
             stacksStack[0].tokenStack.unshift(result)
@@ -205,7 +206,7 @@ const parser = (commaSepLexemeArr) => {
   }
 };
 
-const commaSepLexemeArr =
+const commaSepArrCopy =
   "(a.id = b.id OR (a.x<>b.x) OR (a.y + 2 <= POWER(2,2)))".match(OnSplitRegex);
 const commaSepLexemeArr1 =
   "(a.id = b.id OR (a.x<>b.x) OR (a.y + 2 <= POWER(2,2)))".match(OnSplitRegex);
